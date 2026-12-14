@@ -117,6 +117,7 @@ const APP_ROUTE_PATHS = [
   '/security/password-health',
   '/generator',
   '/sends',
+  '/organizations',
   '/admin',
   '/logs',
   LEGACY_DEVICE_MANAGEMENT_ROUTE,
