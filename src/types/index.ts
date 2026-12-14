@@ -583,8 +583,8 @@ export interface ProfileResponse {
   privateKey: string | null;
   accountKeys: any | null;
   securityStamp: string;
-  organizations: any[];
-  organizationsNew?: any[];
+  organizations: ProfileOrganizationResponse[];
+  organizationsNew?: ProfileOrganizationResponse[];
   providers: any[];
   providerOrganizations: any[];
   forcePasswordReset: boolean;
@@ -648,7 +648,7 @@ export interface FolderResponse {
 export interface SyncResponse {
   profile: ProfileResponse;
   folders: FolderResponse[];
-  collections: any[];
+  collections: CollectionResponse[];
   ciphers: CipherResponse[];
   domains: any;
   policies: any[];
@@ -745,4 +745,47 @@ export interface CollectionUserAccess {
   readOnly: boolean;
   hidePasswords: boolean;
   manage: boolean;
+}
+
+export interface ProfileOrganizationResponse {
+  id: string;
+  name: string;
+  status: OrganizationUserStatus;
+  type: OrganizationUserType;
+  enabled: boolean;
+  /** Organization key encrypted with the member's public key; Confirmed only. */
+  key: string | null;
+  permissions: Record<string, boolean>;
+  useTotp: boolean;
+  use2fa: boolean;
+  useApi: boolean;
+  useDirectory: boolean;
+  useEvents: boolean;
+  useGroups: boolean;
+  usePolicies: boolean;
+  useSso: boolean;
+  useOrganizationDomains: boolean;
+  useScim: boolean;
+  useCustomPermissions: boolean;
+  useResetPassword: boolean;
+  useSecretsManager: boolean;
+  usePasswordManager: boolean;
+  selfHost: boolean;
+  seats: number | null;
+  maxCollections: number | null;
+  maxStorageGb: number | null;
+  planType: number;
+  object: 'profileOrganization';
+}
+
+export interface CollectionResponse {
+  id: string;
+  organizationId: string;
+  /** Collection name encrypted with the organization key (EncString). */
+  name: string;
+  externalId: string | null;
+  readOnly: boolean;
+  hidePasswords: boolean;
+  manage: boolean;
+  object: 'collectionDetails';
 }

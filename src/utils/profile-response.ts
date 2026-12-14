@@ -1,9 +1,13 @@
-import type { ProfileResponse, User } from '../types';
+import type { ProfileOrganizationResponse, ProfileResponse, User } from '../types';
+import { OrganizationUserStatus } from '../types';
 import { buildAccountKeys } from './user-decryption';
 import { isYubiKeyEnabled } from './yubico-otp';
 
-export function buildProfileResponse(user: User, hasTwoFactorPasskey: boolean): ProfileResponse {
-  const organizations: any[] = [];
+export function buildProfileResponse(
+  user: User,
+  hasTwoFactorPasskey: boolean,
+  organizations: ProfileOrganizationResponse[] = []
+): ProfileResponse {
   const accountKeys = buildAccountKeys(user);
 
   return {
@@ -12,7 +16,7 @@ export function buildProfileResponse(user: User, hasTwoFactorPasskey: boolean): 
     email: user.email,
     emailVerified: true,
     premium: true,
-    premiumFromOrganization: false,
+    premiumFromOrganization: organizations.some((org) => org.status === OrganizationUserStatus.Confirmed),
     usesKeyConnector: false,
     masterPasswordHint: user.masterPasswordHint,
     culture: 'en-US',

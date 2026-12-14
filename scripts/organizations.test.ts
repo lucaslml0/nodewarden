@@ -14,6 +14,8 @@ import {
   handleUpdateCipherCollections,
 } from '../src/handlers/ciphers';
 import { AuthService } from '../src/services/auth';
+import { handleSync } from '../src/handlers/sync';
+import { handleGetProfile } from '../src/handlers/accounts';
 import { ensureStorageSchema } from '../src/services/storage-schema';
 import { buildBackupArchive, parseBackupArchive, validateBackupPayloadContents } from '../src/services/backup-archive';
 import type { Env, User } from '../src/types';
@@ -324,4 +326,183 @@ test('migration: 0001 install upgrades in place, personal data intact, idempoten
     ).get(table) as any;
     assert.equal(row?.name, table);
   }
+});
+
+test('sync/profile: organization visibility, flags, cache invalidation (milestone 3)', async (ctx) => {
+  const sqlite = new DatabaseSync(':memory:');
+  ctx.after(() => sqlite.close());
+  sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0002_organizations.sql', import.meta.url), 'utf8'));
+  const env = { DB: makeDb(sqlite), JWT_SECRET: 'test-secret' } as unknown as Env;
+  await ensureStorageSchema(env.DB);
+
+  // In-memory Cache API stub so sync caching/invalidation is exercised.
+  const cacheStore = new Map<string, Response>();
+  const previousCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  Object.defineProperty(globalThis, 'caches', {
+    configurable: true,
+    value: {
+      default: {
+        match: async (request: Request) => cacheStore.get(request.url)?.clone() ?? null,
+        put: async (request: Request, response: Response) => {
+          cacheStore.set(request.url, response.clone());
+        },
+      },
+    },
+  });
+  ctx.after(() => {
+    if (previousCaches) Object.defineProperty(globalThis, 'caches', previousCaches);
+    else Reflect.deleteProperty(globalThis, 'caches');
+  });
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const sync = async (user: User) => {
+    const response = await handleSync(req('/api/sync', 'GET'), env, user.id);
+    assert.equal(response.status, 200);
+    return response.json() as Promise<any>;
+  };
+
+  const owner = seedUser(sqlite, 'owner3', 'owner3@example.test');
+  const member = seedUser(sqlite, 'member3', 'member3@example.test');
+  const pending = seedUser(sqlite, 'pending3', 'pending3@example.test');
+  const outsider = seedUser(sqlite, 'outsider3', 'outsider3@example.test');
+
+  const created = await orgCall(env, owner, '/api/organizations', 'POST', {
+    name: 'SyncOrg', billingEmail: 'owner3@example.test', key: ENC,
+    keys: { publicKey: 'org-public-key', encryptedPrivateKey: ENC },
+    collectionName: ENC,
+  });
+  const orgId = created.json.id as string;
+  const ownerCollections = await orgCall(env, owner, `/api/organizations/${orgId}/collections`, 'GET');
+  const collectionId = ownerCollections.json.data[0].id as string;
+  const second = await orgCall(env, owner, `/api/organizations/${orgId}/collections`, 'POST', { name: ENC });
+  const secondCollectionId = second.json.id as string;
+
+  const orgCipher = await (await handleCreateCipher(req('/api/ciphers', 'POST', {
+    type: 1, name: ENC, organizationId: orgId, collectionIds: [collectionId],
+    login: { username: ENC, password: ENC },
+  }), env, owner.id)).json() as any;
+  const hiddenCipher = await (await handleCreateCipher(req('/api/ciphers', 'POST', {
+    type: 1, name: ENC, organizationId: orgId, collectionIds: [secondCollectionId],
+  }), env, owner.id)).json() as any;
+  const memberPersonal = await (await handleCreateCipher(req('/api/ciphers', 'POST', {
+    type: 1, name: ENC, login: { username: ENC },
+  }), env, member.id)).json() as any;
+
+  const invite = await orgCall(env, owner, `/api/organizations/${orgId}/users/invite`, 'POST', {
+    emails: ['member3@example.test'], type: 2, accessAll: false,
+    collections: [{ id: collectionId, readOnly: true, hidePasswords: true, manage: false }],
+  });
+  const memberOrgUserId = invite.json.data[0].id as string;
+  await orgCall(env, owner, `/api/organizations/${orgId}/users/invite`, 'POST', {
+    emails: ['pending3@example.test'], type: 2, accessAll: false,
+    collections: [{ id: collectionId, readOnly: false, hidePasswords: false, manage: false }],
+  });
+
+  // Invited (unconfirmed): profile lists the org without key; sync gives
+  // no collections and no organization ciphers. Personal cipher remains.
+  let memberSync = await sync(member);
+  assert.equal(memberSync.profile.organizations.length, 1);
+  assert.equal(memberSync.profile.organizations[0].id, orgId);
+  assert.equal(memberSync.profile.organizations[0].name, 'SyncOrg');
+  assert.equal(memberSync.profile.organizations[0].status, 0);
+  assert.equal(memberSync.profile.organizations[0].type, 2);
+  assert.equal(memberSync.profile.organizations[0].key, null);
+  assert.equal(memberSync.profile.organizations[0].enabled, true);
+  assert.equal(memberSync.profile.organizations[0].useTotp, true);
+  assert.equal(memberSync.profile.organizations[0].permissions.manageUsers, false);
+  assert.deepEqual(memberSync.profile.organizationsNew, memberSync.profile.organizations);
+  assert.deepEqual(memberSync.collections, []);
+  assert.deepEqual(memberSync.ciphers.map((c: any) => c.id), [memberPersonal.id]);
+
+  // Accepted but not confirmed: still no key, collections, or org ciphers.
+  await orgCall(env, member, `/api/organizations/${orgId}/accept`, 'POST', {});
+  memberSync = await sync(member);
+  assert.equal(memberSync.profile.organizations[0].status, 1);
+  assert.equal(memberSync.profile.organizations[0].key, null);
+  assert.deepEqual(memberSync.collections, []);
+  assert.ok(!memberSync.ciphers.some((c: any) => c.id === orgCipher.id));
+
+  // Confirm bumps the member revision: the previously cached sync body
+  // (same user) must not be served again.
+  await sleep(5);
+  await orgCall(env, owner, `/api/organizations/${orgId}/users/${memberOrgUserId}/confirm`, 'POST', { key: ENC });
+  memberSync = await sync(member);
+  assert.equal(memberSync.profile.organizations[0].status, 2);
+  assert.equal(memberSync.profile.organizations[0].key, ENC);
+  assert.equal(memberSync.profile.premiumFromOrganization, true);
+  assert.equal(memberSync.collections.length, 1);
+  assert.equal(memberSync.collections[0].id, collectionId);
+  assert.equal(memberSync.collections[0].organizationId, orgId);
+  assert.equal(memberSync.collections[0].readOnly, true);
+  assert.equal(memberSync.collections[0].hidePasswords, true);
+  assert.equal(memberSync.collections[0].manage, false);
+  const syncedOrgCipher = memberSync.ciphers.find((c: any) => c.id === orgCipher.id);
+  assert.ok(syncedOrgCipher, 'confirmed member sees org cipher in sync');
+  assert.equal(syncedOrgCipher.organizationId, orgId);
+  assert.deepEqual(syncedOrgCipher.collectionIds, [collectionId]);
+  assert.equal(syncedOrgCipher.edit, false);
+  assert.equal(syncedOrgCipher.viewPassword, false);
+  assert.equal(syncedOrgCipher.permissions.delete, false);
+  assert.equal(syncedOrgCipher.organizationUseTotp, true);
+  // Cipher in a collection the member cannot access stays hidden.
+  assert.ok(!memberSync.ciphers.some((c: any) => c.id === hiddenCipher.id));
+  // Personal regression: own cipher still syncs as personal, editable.
+  const syncedPersonal = memberSync.ciphers.find((c: any) => c.id === memberPersonal.id);
+  assert.equal(syncedPersonal.organizationId, null);
+  assert.equal(syncedPersonal.edit, true);
+  assert.equal(syncedPersonal.viewPassword, true);
+  assert.deepEqual(syncedPersonal.collectionIds, []);
+
+  // Owner sync: full access, both collections, manage flags, admin perms.
+  const ownerSync = await sync(owner);
+  assert.equal(ownerSync.profile.organizations[0].type, 0);
+  assert.equal(ownerSync.profile.organizations[0].status, 2);
+  assert.equal(ownerSync.profile.organizations[0].key, ENC);
+  assert.equal(ownerSync.profile.organizations[0].permissions.manageUsers, true);
+  assert.equal(ownerSync.collections.length, 2);
+  assert.ok(ownerSync.collections.every((c: any) => c.manage && !c.readOnly && !c.hidePasswords));
+  const ownerOrgCipher = ownerSync.ciphers.find((c: any) => c.id === orgCipher.id);
+  assert.equal(ownerOrgCipher.edit, true);
+  assert.equal(ownerOrgCipher.viewPassword, true);
+  assert.equal(ownerOrgCipher.permissions.delete, true);
+  assert.ok(ownerSync.ciphers.some((c: any) => c.id === hiddenCipher.id));
+
+  // Profile endpoint carries the same organizations payload.
+  const profile = await (await handleGetProfile(req('/api/accounts/profile', 'GET'), env, owner.id)).json() as any;
+  assert.equal(profile.organizations.length, 1);
+  assert.equal(profile.organizations[0].object, 'profileOrganization');
+  assert.deepEqual(profile.organizationsNew, profile.organizations);
+
+  // Outsider and still-pending invitee see no organization data in sync.
+  const outsiderSync = await sync(outsider);
+  assert.deepEqual(outsiderSync.profile.organizations, []);
+  assert.deepEqual(outsiderSync.collections, []);
+  assert.deepEqual(outsiderSync.ciphers, []);
+  const pendingSync = await sync(pending);
+  assert.equal(pendingSync.profile.organizations[0].status, 0);
+  assert.equal(pendingSync.profile.organizations[0].key, null);
+  assert.deepEqual(pendingSync.collections, []);
+  assert.deepEqual(pendingSync.ciphers, []);
+
+  // Granting writable access flips sync flags (revision bump invalidates).
+  await sleep(5);
+  await orgCall(env, owner, `/api/organizations/${orgId}/users/${memberOrgUserId}`, 'PUT', {
+    type: 2, accessAll: false,
+    collections: [{ id: collectionId, readOnly: false, hidePasswords: false, manage: false }],
+  });
+  memberSync = await sync(member);
+  assert.equal(memberSync.collections[0].readOnly, false);
+  assert.equal(memberSync.collections[0].hidePasswords, false);
+  const writableCipher = memberSync.ciphers.find((c: any) => c.id === orgCipher.id);
+  assert.equal(writableCipher.edit, true);
+  assert.equal(writableCipher.viewPassword, true);
+  assert.equal(writableCipher.permissions.delete, false);
+
+  // Revoke removes the org from profile and all org data from sync.
+  await sleep(5);
+  await orgCall(env, owner, `/api/organizations/${orgId}/users/${memberOrgUserId}/revoke`, 'POST', {});
+  memberSync = await sync(member);
+  assert.deepEqual(memberSync.profile.organizations, []);
+  assert.deepEqual(memberSync.collections, []);
+  assert.deepEqual(memberSync.ciphers.map((c: any) => c.id), [memberPersonal.id]);
 });

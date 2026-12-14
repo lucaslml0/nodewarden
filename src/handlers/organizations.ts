@@ -1,4 +1,4 @@
-import type { Collection, Env, Organization, User } from '../types';
+import type { Collection, CollectionResponse, Env, Organization, User } from '../types';
 import { OrganizationUserStatus, OrganizationUserType } from '../types';
 import { StorageService } from '../services/storage';
 import { AuthService } from '../services/auth';
@@ -10,6 +10,10 @@ import {
 } from '../services/organization-access';
 import type { OrganizationUserWithName } from '../services/storage-organization-repo';
 import { notifyUserVaultSync } from '../durable/notifications-hub';
+import {
+  collectionResponse,
+  defaultOrganizationPermissions,
+} from '../services/organization-sync';
 import { readActingDeviceIdentifier } from '../utils/device';
 import { errorResponse, jsonResponse } from '../utils/response';
 import { generateUUID } from '../utils/uuid';
@@ -34,27 +38,6 @@ function isValidEncString(value: unknown): value is string {
 
 function normalizeEmail(value: unknown): string {
   return String(value || '').trim().toLowerCase();
-}
-
-function defaultPermissions(member: OrganizationUserWithName): Record<string, boolean> {
-  const admin = isOwnerOrAdmin(member);
-  return {
-    accessEventLogs: admin,
-    accessImportExport: admin,
-    accessReports: admin,
-    createNewCollections: admin,
-    editAnyCollection: admin,
-    deleteAnyCollection: admin,
-    editAssignedCollections: admin,
-    deleteAssignedCollections: admin,
-    manageCiphers: admin,
-    manageGroups: admin,
-    managePolicies: admin,
-    manageSso: admin,
-    manageUsers: admin,
-    manageResetPassword: admin,
-    manageScim: admin,
-  };
 }
 
 export function organizationToResponse(org: Organization): Record<string, unknown> {
@@ -112,25 +95,9 @@ async function memberToResponse(
     status: member.status,
     accessAll: member.accessAll,
     collections: await memberCollections(storage, member),
-    permissions: defaultPermissions(member),
+    permissions: defaultOrganizationPermissions(member),
     resetPasswordEnrolled: false,
     object: 'organizationUserDetails',
-  };
-}
-
-function collectionToResponse(
-  collection: Collection,
-  access?: { readOnly: boolean; hidePasswords: boolean; manage: boolean }
-): Record<string, unknown> {
-  return {
-    id: collection.id,
-    organizationId: collection.organizationId,
-    name: collection.name,
-    externalId: collection.externalId,
-    readOnly: access?.readOnly ?? false,
-    hidePasswords: access?.hidePasswords ?? false,
-    manage: access?.manage ?? false,
-    object: 'collectionDetails',
   };
 }
 
@@ -530,6 +497,9 @@ async function handleAcceptOrganization(
   member.updatedAt = new Date().toISOString();
   await storage.saveOrganizationUser(member);
   await writeOrgAudit(storage, request, userId, 'organization.user.accept', 'organization', organizationId);
+  // Bump the accepter's revision so their cached sync/profile (keyed by
+  // userId+revisionDate) picks up the status change.
+  await bumpOrgRevisions(request, env, storage, organizationId, [userId]);
   return jsonResponse(await memberToResponse(storage, member));
 }
 
@@ -798,7 +768,7 @@ async function handleListOrgCollections(
   if (denied) return denied;
   const accessible = await listAccessibleCollections(env.DB, ctx.member!);
   return jsonResponse({
-    data: accessible.map(({ collection, access }) => collectionToResponse(collection, access)),
+    data: accessible.map(({ collection, access }) => collectionResponse(collection, access)),
     object: 'list',
     continuationToken: null,
   });
@@ -867,7 +837,7 @@ async function handleCreateCollection(
   }
   await writeOrgAudit(ctx.storage, request, userId, 'collection.create', 'collection', collection.id);
   await bumpOrgRevisions(request, env, ctx.storage, organizationId, [userId]);
-  return jsonResponse(collectionToResponse(collection, { readOnly: false, hidePasswords: false, manage: true }));
+  return jsonResponse(collectionResponse(collection, { readOnly: false, hidePasswords: false, manage: true }));
 }
 
 async function loadAccessibleCollection(
@@ -893,7 +863,9 @@ async function handleGetCollection(
   if (denied) return denied;
   const found = await loadAccessibleCollection(ctx, env, collectionId);
   if (!found) return errorResponse('Collection not found', 404);
-  const response = collectionToResponse(found.collection, found.access);
+  const response: CollectionResponse & Record<string, unknown> = {
+    ...collectionResponse(found.collection, found.access),
+  };
   if (details) {
     if (!isOwnerOrAdmin(ctx.member!) && !found.access.manage) {
       return errorResponse('Forbidden', 403);
@@ -948,7 +920,7 @@ async function handleUpdateCollection(
   await writeOrgAudit(ctx.storage, request, userId, 'collection.update', 'collection', collectionId);
   await bumpOrgRevisions(request, env, ctx.storage, organizationId, [userId]);
   const access = found?.access ?? { readOnly: false, hidePasswords: false, manage: true };
-  return jsonResponse(collectionToResponse(collection, access));
+  return jsonResponse(collectionResponse(collection, access));
 }
 
 async function handleDeleteCollection(
@@ -978,12 +950,12 @@ export async function handleListAllCollections(
 ): Promise<Response> {
   const storage = new StorageService(env.DB);
   const memberships = await storage.listMembershipsForUser(userId, currentUser.email);
-  const data: Array<Record<string, unknown>> = [];
+  const data: CollectionResponse[] = [];
   for (const { member } of memberships) {
     if (!isConfirmed(member) || member.userId !== userId) continue;
     const accessible = await listAccessibleCollections(env.DB, member);
     for (const { collection, access } of accessible) {
-      data.push(collectionToResponse(collection, access));
+      data.push(collectionResponse(collection, access));
     }
   }
   return jsonResponse({ data, object: 'list', continuationToken: null });

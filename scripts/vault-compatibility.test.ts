@@ -38,6 +38,17 @@ async function fixture(ctx: TestContext) {
     CREATE TABLE folders(id TEXT PRIMARY KEY, user_id TEXT, name TEXT,
       created_at TEXT, updated_at TEXT);
     CREATE TABLE devices(user_id TEXT, push_token TEXT);
+    CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT);
+    CREATE TABLE organizations(id TEXT PRIMARY KEY, name TEXT, billing_email TEXT,
+      public_key TEXT, private_key TEXT, created_at TEXT, updated_at TEXT);
+    CREATE TABLE organization_users(id TEXT PRIMARY KEY, organization_id TEXT,
+      user_id TEXT, email TEXT, type INTEGER, status INTEGER, key TEXT,
+      access_all INTEGER, permissions TEXT, created_at TEXT, updated_at TEXT);
+    CREATE TABLE collections(id TEXT PRIMARY KEY, organization_id TEXT, name TEXT,
+      external_id TEXT, created_at TEXT, updated_at TEXT);
+    CREATE TABLE collection_users(collection_id TEXT, organization_user_id TEXT,
+      read_only INTEGER, hide_passwords INTEGER, manage INTEGER);
+    CREATE TABLE collection_ciphers(collection_id TEXT, cipher_id TEXT);
   `);
   const db: any = {
     batch: (statements: { run(): Promise<unknown> }[]) => Promise.all(statements.map((statement) => statement.run())),

@@ -432,3 +432,31 @@ export async function bulkUnarchiveCiphers(
 
   return updateRevisionDate(userId);
 }
+
+/** All ciphers belonging to the given organizations (sync merge, milestone 3). */
+export async function getOrganizationCiphers(
+  db: D1Database,
+  organizationIds: string[]
+): Promise<Cipher[]> {
+  const unique = Array.from(new Set(organizationIds.filter(Boolean)));
+  const out: Cipher[] = [];
+  for (let i = 0; i < unique.length; i += 90) {
+    const chunk = unique.slice(i, i + 90);
+    const placeholders = chunk.map(() => '?').join(',');
+    const res = await db
+      .prepare(
+        `SELECT ${selectCipherColumns()} FROM ciphers
+         WHERE organization_id IN (${placeholders})
+         ORDER BY updated_at DESC`
+      )
+      .bind(...chunk)
+      .all<CipherRow>();
+    out.push(
+      ...(res.results || []).flatMap((row) => {
+        const cipher = parseCipherRow(row);
+        return cipher ? [cipher] : [];
+      })
+    );
+  }
+  return out;
+}

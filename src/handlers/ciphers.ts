@@ -40,6 +40,8 @@ export interface CipherResponseOptions {
   validFolderIds?: ReadonlySet<string>;
   /** Effective organization access for the actor; overrides client flags. */
   access?: CipherAccess;
+  /** Organization ciphers report the organization's TOTP availability. */
+  organizationUseTotp?: boolean;
 }
 
 export function shouldPreserveRepairableCipherUris(request: Request): boolean {
@@ -858,7 +860,7 @@ export function cipherToResponse(
     folderId: normalizeResponseFolderId(cipher.folderId, options.validFolderIds),
     type: responseType,
     organizationId: normalizeOptionalId(cipher.organizationId ?? null),
-    organizationUseTotp: !!((passthrough as any).organizationUseTotp ?? false),
+    organizationUseTotp: options.organizationUseTotp ?? !!((passthrough as any).organizationUseTotp ?? false),
     creationDate: createdAt,
     revisionDate: updatedAt,
     deletedDate: deletedAt,
@@ -978,6 +980,7 @@ function cipherResponseFor(
   return cipherToResponse(cipher, attachments, {
     ...cipherResponseOptionsForRequest(request),
     access,
+    organizationUseTotp: access.kind === 'organization',
   });
 }
 

@@ -11,6 +11,7 @@ import {
 import { buildDomainsResponse } from '../services/domain-rules';
 import { buildWebAuthnPrfOption } from '../utils/account-passkeys';
 import { buildProfileResponse } from '../utils/profile-response';
+import { loadOrganizationSyncData } from '../services/organization-sync';
 
 // CONTRACT:
 // /api/sync reuses cipherToResponse() as the single cipher response shaper.
@@ -80,24 +81,51 @@ export async function handleSync(request: Request, env: Env, userId: string): Pr
     return cachedResponse;
   }
 
-  const [ciphers, folders, sends, attachmentsByCipher, domainSettings] = await Promise.all([
+  const [ciphers, folders, sends, attachmentsByCipher, domainSettings, organizationData] = await Promise.all([
     storage.getAllCiphers(userId),
     storage.getAllFolders(userId),
     excludeSends ? Promise.resolve([]) : storage.getAllSends(userId),
     storage.getAttachmentsByUserId(userId),
     excludeDomains ? Promise.resolve(null) : storage.getUserDomainSettings(userId),
+    loadOrganizationSyncData(env.DB, user),
   ]);
+  // Organization cipher attachments belong to the cipher, not its creator:
+  // fetch by cipher id so every confirmed member sees them in sync.
+  if (organizationData.ciphers.length) {
+    const orgAttachments = await storage.getAttachmentsByCipherIds(
+      organizationData.ciphers.map(({ cipher }) => cipher.id)
+    );
+    for (const [cipherId, attachments] of orgAttachments) {
+      attachmentsByCipher.set(cipherId, attachments);
+    }
+  }
   const webAuthnPrfOptions = accountPasskeys
     .map(buildWebAuthnPrfOption)
     .filter((option): option is NonNullable<typeof option> => !!option);
   const userDecryptionOptions = buildUserDecryptionOptions(user, webAuthnPrfOptions[0] || null);
   const validFolderIds = new Set(folders.map((folder) => folder.id));
 
-  const profile: ProfileResponse = buildProfileResponse(user, hasTwoFactorPasskey);
+  const profile: ProfileResponse = buildProfileResponse(user, hasTwoFactorPasskey, organizationData.profileOrganizations);
 
   const cipherResponses: CipherResponse[] = [];
   for (const cipher of ciphers) {
     const response = cipherToResponse(cipher, attachmentsByCipher.get(cipher.id) || [], { preserveRepairableUris, validFolderIds });
+    if (isCipherResponseSyncCompatible(response)) {
+      cipherResponses.push(response);
+    }
+  }
+  // Merge viewable organization ciphers with server-computed flags
+  // (edit/viewPassword/permissions/collectionIds from the milestone-2
+  // matrix). Cache invalidation: organization writes bump every affected
+  // member's revisionDate, and the cache key above includes revisionDate,
+  // so a stale pre-change sync body is never served after a change.
+  for (const { cipher, access } of organizationData.ciphers) {
+    const response = cipherToResponse(cipher, attachmentsByCipher.get(cipher.id) || [], {
+      preserveRepairableUris,
+      validFolderIds,
+      access,
+      organizationUseTotp: true,
+    });
     if (isCipherResponseSyncCompatible(response)) {
       cipherResponses.push(response);
     }
@@ -118,7 +146,7 @@ export async function handleSync(request: Request, env: Env, userId: string): Pr
   const syncResponse: SyncResponse = {
     profile,
     folders: folderResponses,
-    collections: [],
+    collections: organizationData.collections,
     ciphers: cipherResponses,
     domains: excludeDomains
       ? null
