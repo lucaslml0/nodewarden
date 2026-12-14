@@ -40,9 +40,11 @@ import {
 import type { Cipher, Profile, ProfileOrganization, SessionState } from '@/lib/types';
 
 // Organizations management (milestone 4, Web Vault): minimal admin UI over
-// lib/api/organizations. Membership/role/status come from
-// profile.organizations; organization data (collection names, shared items)
-// is decrypted in the browser with the unwrapped organization key.
+// lib/api/organizations. Confirmed memberships come from
+// profile.organizations; Invited/Accepted ones are discovered through the
+// organizations list (profile/sync omit them for official-client
+// compatibility). Organization data (collection names, shared items) is
+// decrypted in the browser with the unwrapped organization key.
 
 interface OrganizationsPageProps {
   authedFetch: AuthedFetch;
@@ -70,12 +72,25 @@ function errorText(error: unknown): string {
 }
 
 export default function OrganizationsPage(props: OrganizationsPageProps) {
-  const organizations = useMemo<ProfileOrganization[]>(
-    () => props.profile?.organizations || [],
-    [props.profile?.organizations]
-  );
-
   const [summaries, setSummaries] = useState<OrganizationSummary[]>([]);
+  // profile.organizations carries Confirmed memberships only (official
+  // clients crash on a null organization key); Invited/Accepted memberships
+  // are discovered through the summaries list, which carries status/type.
+  const organizations = useMemo<ProfileOrganization[]>(() => {
+    const confirmed = props.profile?.organizations || [];
+    const seen = new Set(confirmed.map((org) => org.id));
+    const pending = summaries
+      .filter((summary) => !seen.has(summary.id) && summary.status != null)
+      .map<ProfileOrganization>((summary) => ({
+        id: summary.id,
+        name: summary.name,
+        status: summary.status as number,
+        type: summary.type ?? TYPE_USER,
+        enabled: false,
+        key: null,
+      }));
+    return [...confirmed, ...pending];
+  }, [props.profile?.organizations, summaries]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 

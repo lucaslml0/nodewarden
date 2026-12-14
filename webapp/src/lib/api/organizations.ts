@@ -13,6 +13,9 @@ export interface OrganizationSummary {
   id: string;
   name: string;
   billingEmail?: string | null;
+  /** Own membership status/type; present on list responses (invite discovery). */
+  status?: number;
+  type?: number;
 }
 
 export interface CollectionAccessInput {
@@ -57,10 +60,14 @@ function readProp<T>(source: Record<string, any>, camel: string, pascal: string,
 }
 
 function normalizeSummary(raw: Record<string, any>): OrganizationSummary {
+  const status = readProp<number | null>(raw, 'status', 'Status', null);
+  const type = readProp<number | null>(raw, 'type', 'Type', null);
   return {
     id: String(readProp(raw, 'id', 'Id', '')),
     name: String(readProp(raw, 'name', 'Name', '')),
     billingEmail: readProp<string | null>(raw, 'billingEmail', 'BillingEmail', null),
+    ...(status == null ? {} : { status: Number(status) }),
+    ...(type == null ? {} : { type: Number(type) }),
   };
 }
 

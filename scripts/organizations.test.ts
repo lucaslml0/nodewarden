@@ -398,37 +398,45 @@ test('sync/profile: organization visibility, flags, cache invalidation (mileston
     collections: [{ id: collectionId, readOnly: false, hidePasswords: false, manage: false }],
   });
 
-  // Invited (unconfirmed): profile lists the org without key; sync gives
-  // no collections and no organization ciphers. Personal cipher remains.
+  // Invited (unconfirmed): profile/sync omit the org entirely (bw CLI
+  // decapsulates every profile organization key and crashes on null);
+  // invite discovery goes through GET /api/organizations status/type.
+  // Sync gives no collections and no organization ciphers; personal remains.
   let memberSync = await sync(member);
-  assert.equal(memberSync.profile.organizations.length, 1);
-  assert.equal(memberSync.profile.organizations[0].id, orgId);
-  assert.equal(memberSync.profile.organizations[0].name, 'SyncOrg');
-  assert.equal(memberSync.profile.organizations[0].status, 0);
-  assert.equal(memberSync.profile.organizations[0].type, 2);
-  assert.equal(memberSync.profile.organizations[0].key, null);
-  assert.equal(memberSync.profile.organizations[0].enabled, true);
-  assert.equal(memberSync.profile.organizations[0].useTotp, true);
-  assert.equal(memberSync.profile.organizations[0].permissions.manageUsers, false);
-  assert.deepEqual(memberSync.profile.organizationsNew, memberSync.profile.organizations);
+  assert.deepEqual(memberSync.profile.organizations, []);
+  assert.deepEqual(memberSync.profile.organizationsNew, []);
   assert.deepEqual(memberSync.collections, []);
   assert.deepEqual(memberSync.ciphers.map((c: any) => c.id), [memberPersonal.id]);
+  const invitedList = await orgCall(env, member, '/api/organizations', 'GET');
+  assert.equal(invitedList.json.data.length, 1);
+  assert.equal(invitedList.json.data[0].id, orgId);
+  assert.equal(invitedList.json.data[0].status, 0);
+  assert.equal(invitedList.json.data[0].type, 2);
 
-  // Accepted but not confirmed: still no key, collections, or org ciphers.
+  // Accepted but not confirmed: still omitted from profile/sync.
   await orgCall(env, member, `/api/organizations/${orgId}/accept`, 'POST', {});
   memberSync = await sync(member);
-  assert.equal(memberSync.profile.organizations[0].status, 1);
-  assert.equal(memberSync.profile.organizations[0].key, null);
+  assert.deepEqual(memberSync.profile.organizations, []);
   assert.deepEqual(memberSync.collections, []);
   assert.ok(!memberSync.ciphers.some((c: any) => c.id === orgCipher.id));
+  const acceptedList = await orgCall(env, member, '/api/organizations', 'GET');
+  assert.equal(acceptedList.json.data[0].status, 1);
 
   // Confirm bumps the member revision: the previously cached sync body
   // (same user) must not be served again.
   await sleep(5);
   await orgCall(env, owner, `/api/organizations/${orgId}/users/${memberOrgUserId}/confirm`, 'POST', { key: ENC });
   memberSync = await sync(member);
+  assert.equal(memberSync.profile.organizations.length, 1);
+  assert.equal(memberSync.profile.organizations[0].id, orgId);
+  assert.equal(memberSync.profile.organizations[0].name, 'SyncOrg');
   assert.equal(memberSync.profile.organizations[0].status, 2);
+  assert.equal(memberSync.profile.organizations[0].type, 2);
+  assert.equal(memberSync.profile.organizations[0].enabled, true);
   assert.equal(memberSync.profile.organizations[0].key, ENC);
+  assert.equal(memberSync.profile.organizations[0].useTotp, true);
+  assert.equal(memberSync.profile.organizations[0].permissions.manageUsers, false);
+  assert.deepEqual(memberSync.profile.organizationsNew, memberSync.profile.organizations);
   assert.equal(memberSync.profile.premiumFromOrganization, true);
   assert.equal(memberSync.collections.length, 1);
   assert.equal(memberSync.collections[0].id, collectionId);
@@ -479,8 +487,7 @@ test('sync/profile: organization visibility, flags, cache invalidation (mileston
   assert.deepEqual(outsiderSync.collections, []);
   assert.deepEqual(outsiderSync.ciphers, []);
   const pendingSync = await sync(pending);
-  assert.equal(pendingSync.profile.organizations[0].status, 0);
-  assert.equal(pendingSync.profile.organizations[0].key, null);
+  assert.deepEqual(pendingSync.profile.organizations, []);
   assert.deepEqual(pendingSync.collections, []);
   assert.deepEqual(pendingSync.ciphers, []);
 

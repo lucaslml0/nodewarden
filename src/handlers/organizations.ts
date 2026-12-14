@@ -299,9 +299,16 @@ async function handleCreateOrganization(
 async function handleListOrganizations(env: Env, userId: string, currentUser: User): Promise<Response> {
   const storage = new StorageService(env.DB);
   const memberships = await storage.listMembershipsForUser(userId, currentUser.email);
+  // Member status/type ride along so invited accounts can discover and
+  // accept invites here: profile/sync organizations are Confirmed-only
+  // (official clients crash decapsulating a null organization key).
   const data = memberships
     .filter(({ member }) => member.status !== OrganizationUserStatus.Revoked)
-    .map(({ organization }) => organizationToResponse(organization));
+    .map(({ organization, member }) => ({
+      ...organizationToResponse(organization),
+      status: member.status,
+      type: member.type,
+    }));
   return jsonResponse({ data, object: 'list', continuationToken: null });
 }
 

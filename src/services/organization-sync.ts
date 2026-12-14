@@ -6,7 +6,6 @@ import type {
   ProfileOrganizationResponse,
   User,
 } from '../types';
-import { OrganizationUserStatus } from '../types';
 import {
   getCipherAccess,
   isConfirmed,
@@ -49,10 +48,13 @@ export function defaultOrganizationPermissions(
 }
 
 /**
- * Profile organization entry. Invited/Accepted memberships are listed (with
- * key=null) so the invited account can discover and accept the invite;
- * Revoked memberships are omitted entirely. The organization key is only
- * released to Confirmed members.
+ * Profile organization entry, Confirmed memberships only. Invited/Accepted
+ * memberships are omitted from profile/sync entirely: official clients
+ * (bw CLI 2025.12.0, milestone 5) decapsulate the organization key of every
+ * profile organization and crash on a null key, even when `enabled` is
+ * false. Invited accounts discover and accept invites through
+ * GET /api/organizations (which carries member status/type) instead, as
+ * the Web Vault does. Revoked memberships are likewise omitted.
  */
 export function profileOrganizationResponse(
   organization: Organization,
@@ -63,7 +65,7 @@ export function profileOrganizationResponse(
     name: organization.name,
     status: member.status,
     type: member.type,
-    enabled: true,
+    enabled: isConfirmed(member),
     key: isConfirmed(member) ? member.key : null,
     permissions: defaultOrganizationPermissions(member),
     useTotp: true,
@@ -111,7 +113,7 @@ export async function loadProfileOrganizations(
 ): Promise<ProfileOrganizationResponse[]> {
   const memberships = await listMembershipsForUser(db, user.id, user.email);
   return memberships
-    .filter(({ member }) => member.status !== OrganizationUserStatus.Revoked)
+    .filter(({ member }) => isConfirmed(member))
     .map(({ organization, member }) => profileOrganizationResponse(organization, member));
 }
 
@@ -122,10 +124,11 @@ export interface OrganizationSyncData {
 }
 
 /**
- * Everything /api/sync needs for organizations: profile entries for every
- * non-revoked membership, plus accessible collections and viewable ciphers
- * for Confirmed memberships only. Unconfirmed/Revoked members and outsiders
- * get no collections and no organization ciphers.
+ * Everything /api/sync needs for organizations: profile entries, accessible
+ * collections and viewable ciphers for Confirmed memberships only.
+ * Unconfirmed/Revoked members and outsiders get no profile organizations,
+ * no collections and no organization ciphers (see profileOrganizationResponse
+ * for why unconfirmed memberships stay out of profile/sync).
  */
 export async function loadOrganizationSyncData(
   db: D1Database,
@@ -133,7 +136,7 @@ export async function loadOrganizationSyncData(
 ): Promise<OrganizationSyncData> {
   const memberships = await listMembershipsForUser(db, user.id, user.email);
   const profileOrganizations = memberships
-    .filter(({ member }) => member.status !== OrganizationUserStatus.Revoked)
+    .filter(({ member }) => isConfirmed(member))
     .map(({ organization, member }) => profileOrganizationResponse(organization, member));
 
   const confirmed = memberships.filter(({ member }) => isConfirmed(member));
