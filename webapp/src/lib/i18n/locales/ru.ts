@@ -1460,7 +1460,47 @@ const ru: Record<string, string> = {
 };
 
 Object.assign(ru, {
-  "nav_password_security": "Безопасность паролей", "txt_password_security": "Проверка безопасности паролей", "txt_password_security_privacy": "Пароли проверяются локально. После запуска в базу утечек передаётся только анонимный префикс хеша.", "txt_check_password_security": "Начать проверку", "txt_checking_password_security": "Проверка", "txt_recheck_password_security": "Проверить снова", "txt_password_security_ready": "Ваше хранилище готово к проверке безопасности.", "txt_password_security_no_login": "Нет паролей для входа, доступных для проверки.", "txt_password_security_manual": "Проверка запускается только по вашему выбору. Результаты остаются только на этой странице.", "txt_password_security_no_login_help": "Добавьте запись входа с паролем и вернитесь сюда для проверки.", "txt_exposed_passwords": "Скомпрометированы", "txt_reused_passwords": "Повторно используются", "txt_weak_passwords": "Слабые", "txt_passwords_checked": "Проверено", "txt_password_security_unavailable": "{count} проверок не смогли обратиться к базе утечек. Они не помечены безопасными.", "txt_password_security_not_checked": "Не проверено", "txt_password_exposed_count": "Найдено в {count} утечках", "txt_password_reused_count": "Используется {count} раз", "txt_weak_password": "Слабый пароль", "txt_no_password_risks": "Рисков паролей не найдено", "txt_open_vault": "Открыть хранилище", "txt_check_password_breach": "Проверить утечку", "txt_password_not_found_in_breaches": "Не найден в базе утечек", "txt_password_security_check_failed": "Не удалось завершить проверку утечки."
+  "nav_password_security": "Безопасность паролей", "txt_password_security": "Проверка безопасности паролей", "txt_password_security_privacy": "Пароли проверяются локально. После запуска в базу утечек передаётся только анонимный префикс хеша.", "txt_check_password_security": "Начать проверку", "txt_checking_password_security": "Проверка", "txt_recheck_password_security": "Проверить снова", "txt_password_security_ready": "Ваше хранилище готово к проверке безопасности.", "txt_password_security_no_login": "Нет паролей для входа, доступных для проверки.", "txt_password_security_manual": "Проверка запускается только по вашему выбору. Результаты остаются только на этой странице.", "txt_password_security_no_login_help": "Добавьте запись входа с паролем и вернитесь сюда для проверки.", "txt_exposed_passwords": "Скомпрометированы", "txt_reused_passwords": "Повторно используются", "txt_weak_passwords": "Слабые", "txt_passwords_checked": "Проверено", "txt_password_security_unavailable": "{count} проверок не смогли обратиться к базе утечек. Они не помечены безопасными.", "txt_password_security_not_checked": "Не проверено", "txt_password_exposed_count": "Найдено в {count} утечках", "txt_password_reused_count": "Используется {count} раз", "txt_weak_password": "Слабый пароль", "txt_no_password_risks": "Рисков паролей не найдено", "txt_open_vault": "Открыть хранилище", "txt_check_password_breach": "Проверить утечку", "txt_password_not_found_in_breaches": "Не найден в базе утечек", "txt_password_security_check_failed": "Не удалось завершить проверку утечки.",
+  "nav_organizations": "Организации",
+  "txt_organizations": "Организации",
+  "txt_org_create": "Создать организацию",
+  "txt_org_name": "Название организации",
+  "txt_org_billing_email": "Email для счетов",
+  "txt_org_default_collection": "Коллекция по умолчанию",
+  "txt_org_members": "Участники",
+  "txt_org_collections": "Коллекции",
+  "txt_org_invite_member": "Пригласить участника",
+  "txt_org_member_email": "Email участника",
+  "txt_org_role_owner": "Владелец",
+  "txt_org_role_manager": "Менеджер",
+  "txt_org_status_invited": "Приглашён",
+  "txt_org_status_accepted": "Принято",
+  "txt_org_status_confirmed": "Подтверждено",
+  "txt_org_status_revoked": "Отозвано",
+  "txt_org_accept_invite": "Принять приглашение",
+  "txt_org_waiting_confirm": "Ожидание подтверждения администратором.",
+  "txt_org_confirm_member": "Подтвердить",
+  "txt_org_remove_member": "Удалить",
+  "txt_org_revoke_member": "Отозвать",
+  "txt_org_restore_member": "Восстановить",
+  "txt_org_access_all": "Доступ ко всем коллекциям",
+  "txt_org_collection_name": "Название коллекции",
+  "txt_org_new_collection": "Новая коллекция",
+  "txt_org_read_only": "Только чтение",
+  "txt_org_hide_passwords": "Скрывать пароли",
+  "txt_org_manage": "Управление",
+  "txt_org_share_item": "Поделиться элементом",
+  "txt_org_share": "Поделиться",
+  "txt_org_shared_items": "Элементы организации",
+  "txt_org_no_organizations": "Вы пока не состоите ни в одной организации.",
+  "txt_org_delete": "Удалить организацию",
+  "txt_org_master_password": "Главный пароль",
+  "txt_org_saved": "Организация обновлена.",
+  "txt_org_load_failed": "Не удалось загрузить данные организации.",
+  "txt_org_key_unavailable": "Не удалось разблокировать ключ организации, данные нельзя расшифровать.",
+  "txt_org_select_item": "Выберите элемент",
+  "txt_org_select_collections": "Выберите коллекции",
+  "txt_org_attachment_unsupported": "Вложения для элементов организации пока не поддерживаются."
 });
 
 Object.assign(ru, { "txt_password_security_last_checked": "Последняя проверка: {value}" });

@@ -1460,7 +1460,47 @@ const es: Record<string, string> = {
 };
 
 Object.assign(es, {
-  "nav_password_security": "Seguridad de contraseñas", "txt_password_security": "Comprobación de seguridad", "txt_password_security_privacy": "Las contraseñas se comprueban localmente. Solo se envía un prefijo de hash anónimo a la base de filtraciones al iniciar la comprobación.", "txt_check_password_security": "Iniciar comprobación", "txt_checking_password_security": "Comprobando", "txt_recheck_password_security": "Comprobar de nuevo", "txt_password_security_ready": "Tu bóveda está lista para una comprobación de seguridad.", "txt_password_security_no_login": "No hay contraseñas de inicio de sesión para comprobar.", "txt_password_security_manual": "La comprobación solo empieza cuando la eliges. Los resultados se conservan solo en esta página.", "txt_password_security_no_login_help": "Añade un inicio de sesión con contraseña y vuelve aquí para comprobarlo.", "txt_exposed_passwords": "Filtradas", "txt_reused_passwords": "Reutilizadas", "txt_weak_passwords": "Débiles", "txt_passwords_checked": "Comprobadas", "txt_password_security_unavailable": "{count} comprobaciones no pudieron acceder a la base de filtraciones. No se marcan como seguras.", "txt_password_security_not_checked": "Sin comprobar", "txt_password_exposed_count": "Encontrada en {count} filtraciones", "txt_password_reused_count": "Usada {count} veces", "txt_weak_password": "Contraseña débil", "txt_no_password_risks": "No se encontraron riesgos de contraseña", "txt_open_vault": "Abrir bóveda", "txt_check_password_breach": "Comprobar filtración", "txt_password_not_found_in_breaches": "No encontrada en la base de filtraciones", "txt_password_security_check_failed": "No se pudo completar la comprobación de filtraciones."
+  "nav_password_security": "Seguridad de contraseñas", "txt_password_security": "Comprobación de seguridad", "txt_password_security_privacy": "Las contraseñas se comprueban localmente. Solo se envía un prefijo de hash anónimo a la base de filtraciones al iniciar la comprobación.", "txt_check_password_security": "Iniciar comprobación", "txt_checking_password_security": "Comprobando", "txt_recheck_password_security": "Comprobar de nuevo", "txt_password_security_ready": "Tu bóveda está lista para una comprobación de seguridad.", "txt_password_security_no_login": "No hay contraseñas de inicio de sesión para comprobar.", "txt_password_security_manual": "La comprobación solo empieza cuando la eliges. Los resultados se conservan solo en esta página.", "txt_password_security_no_login_help": "Añade un inicio de sesión con contraseña y vuelve aquí para comprobarlo.", "txt_exposed_passwords": "Filtradas", "txt_reused_passwords": "Reutilizadas", "txt_weak_passwords": "Débiles", "txt_passwords_checked": "Comprobadas", "txt_password_security_unavailable": "{count} comprobaciones no pudieron acceder a la base de filtraciones. No se marcan como seguras.", "txt_password_security_not_checked": "Sin comprobar", "txt_password_exposed_count": "Encontrada en {count} filtraciones", "txt_password_reused_count": "Usada {count} veces", "txt_weak_password": "Contraseña débil", "txt_no_password_risks": "No se encontraron riesgos de contraseña", "txt_open_vault": "Abrir bóveda", "txt_check_password_breach": "Comprobar filtración", "txt_password_not_found_in_breaches": "No encontrada en la base de filtraciones", "txt_password_security_check_failed": "No se pudo completar la comprobación de filtraciones.",
+  "nav_organizations": "Organizaciones",
+  "txt_organizations": "Organizaciones",
+  "txt_org_create": "Crear organización",
+  "txt_org_name": "Nombre de la organización",
+  "txt_org_billing_email": "Correo de facturación",
+  "txt_org_default_collection": "Colección predeterminada",
+  "txt_org_members": "Miembros",
+  "txt_org_collections": "Colecciones",
+  "txt_org_invite_member": "Invitar miembro",
+  "txt_org_member_email": "Correo del miembro",
+  "txt_org_role_owner": "Propietario",
+  "txt_org_role_manager": "Gerente",
+  "txt_org_status_invited": "Invitado",
+  "txt_org_status_accepted": "Aceptado",
+  "txt_org_status_confirmed": "Confirmado",
+  "txt_org_status_revoked": "Revocado",
+  "txt_org_accept_invite": "Aceptar invitación",
+  "txt_org_waiting_confirm": "Esperando a que un administrador confirme tu membresía.",
+  "txt_org_confirm_member": "Confirmar",
+  "txt_org_remove_member": "Eliminar",
+  "txt_org_revoke_member": "Revocar",
+  "txt_org_restore_member": "Restaurar",
+  "txt_org_access_all": "Acceso a todas las colecciones",
+  "txt_org_collection_name": "Nombre de la colección",
+  "txt_org_new_collection": "Nueva colección",
+  "txt_org_read_only": "Solo lectura",
+  "txt_org_hide_passwords": "Ocultar contraseñas",
+  "txt_org_manage": "Gestionar",
+  "txt_org_share_item": "Compartir un elemento",
+  "txt_org_share": "Compartir",
+  "txt_org_shared_items": "Elementos de la organización",
+  "txt_org_no_organizations": "Aún no eres miembro de ninguna organización.",
+  "txt_org_delete": "Eliminar organización",
+  "txt_org_master_password": "Contraseña maestra",
+  "txt_org_saved": "Organización actualizada.",
+  "txt_org_load_failed": "No se pudieron cargar los datos de la organización.",
+  "txt_org_key_unavailable": "No se pudo desbloquear la clave de la organización.",
+  "txt_org_select_item": "Selecciona un elemento",
+  "txt_org_select_collections": "Selecciona colecciones",
+  "txt_org_attachment_unsupported": "Los adjuntos aún no son compatibles con elementos de organización."
 });
 
 Object.assign(es, { "txt_password_security_last_checked": "Última comprobación: {value}" });

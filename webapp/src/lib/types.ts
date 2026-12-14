@@ -9,6 +9,20 @@ export interface SessionState {
   symMacKey?: string;
 }
 
+export interface ProfileOrganization {
+  id: string;
+  name: string;
+  /** OrganizationUserStatus: Invited=0, Accepted=1, Confirmed=2, Revoked=-1 */
+  status: number;
+  /** OrganizationUserType: Owner=0, Admin=1, User=2, Manager=3 */
+  type: number;
+  enabled?: boolean;
+  /** Organization key encrypted with the member's public key; Confirmed only. */
+  key?: string | null;
+  permissions?: Record<string, boolean>;
+  [k: string]: unknown;
+}
+
 export interface Profile {
   id: string;
   email: string;
@@ -18,7 +32,22 @@ export interface Profile {
   yubikeyEnabled?: boolean;
   privateKey?: string | null;
   publicKey?: string | null;
+  organizations?: ProfileOrganization[];
+  organizationsNew?: ProfileOrganization[];
   role: 'admin' | 'user';
+  [k: string]: unknown;
+}
+
+export interface VaultCollection {
+  id: string;
+  organizationId: string;
+  /** Collection name encrypted with the organization key (EncString). */
+  name: string;
+  externalId?: string | null;
+  readOnly?: boolean;
+  hidePasswords?: boolean;
+  manage?: boolean;
+  decName?: string;
   [k: string]: unknown;
 }
 
@@ -240,6 +269,10 @@ export interface CipherPasswordHistoryEntry {
 export interface Cipher {
   id: string;
   type: number;
+  organizationId?: string | null;
+  collectionIds?: string[] | null;
+  edit?: boolean;
+  viewPassword?: boolean;
   folderId?: string | null;
   favorite?: boolean;
   reprompt?: number;

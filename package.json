@@ -30,7 +30,8 @@
     "deploy": "wrangler deploy",
     "deploy:kv": "node scripts/ensure-kv.cjs && wrangler deploy -c wrangler.kv.toml",
     "deploy:demo": "npm run build:demo && wrangler pages deploy dist --project-name nw-demo",
-    "test:organizations": "tsx --import ./scripts/offline-workers-loader.mjs --test scripts/organizations.test.ts"
+    "test:organizations": "tsx --import ./scripts/offline-workers-loader.mjs --test scripts/organizations.test.ts",
+    "test:organizations-web": "tsx --tsconfig webapp/tsconfig.json --test scripts/organizations-web.test.ts"
   },
   "keywords": [
     "bitwarden",

@@ -1,11 +1,14 @@
 import { base64ToBytes, decryptBw, decryptStr } from './crypto';
 import { deriveSendKeyParts, looksLikeCipherString } from './app-support';
-import type { Cipher, Folder, Send } from './types';
+import type { Cipher, Folder, Send, VaultCollection } from './types';
 import { decryptSingleCipher } from './decrypt-cipher';
 
 export interface DecryptVaultCoreArgs {
   folders: Folder[];
   ciphers: Cipher[];
+  collections?: VaultCollection[];
+  /** Unwrapped organization keys by organization id (base64 enc/mac halves). */
+  organizationKeys?: Record<string, { encB64: string; macB64: string }>;
   symEncKeyB64: string;
   symMacKeyB64: string;
 }
@@ -13,6 +16,7 @@ export interface DecryptVaultCoreArgs {
 export interface DecryptVaultCoreResult {
   folders: Folder[];
   ciphers: Cipher[];
+  collections: VaultCollection[];
 }
 
 export interface DecryptSendsArgs {
@@ -46,9 +50,30 @@ export async function decryptVaultCore(args: DecryptVaultCoreArgs): Promise<Decr
     }))
   );
 
-  const ciphers = await Promise.all(args.ciphers.map((cipher) => decryptSingleCipher(cipher, userEnc, userMac)));
+  const organizationKeys: Record<string, { enc: Uint8Array; mac: Uint8Array }> = {};
+  for (const [orgId, parts] of Object.entries(args.organizationKeys || {})) {
+    try {
+      organizationKeys[orgId] = { enc: base64ToBytes(parts.encB64), mac: base64ToBytes(parts.macB64) };
+    } catch {
+      // Skip malformed organization key material; those ciphers stay unresolved.
+    }
+  }
 
-  return { folders, ciphers };
+  const ciphers = await Promise.all(
+    args.ciphers.map((cipher) => decryptSingleCipher(cipher, userEnc, userMac, organizationKeys))
+  );
+
+  const collections = await Promise.all(
+    (args.collections || []).map(async (collection) => {
+      const orgKey = organizationKeys[collection.organizationId];
+      return {
+        ...collection,
+        decName: orgKey ? await decryptField(collection.name, orgKey.enc, orgKey.mac) : '',
+      };
+    })
+  );
+
+  return { folders, ciphers, collections };
 }
 
 export async function decryptSends(args: DecryptSendsArgs): Promise<Send[]> {

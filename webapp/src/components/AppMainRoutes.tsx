@@ -1,14 +1,15 @@
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import { Link, Route, Switch } from 'wouter';
-import { ArrowUpDown, Cloud, FileClock, Globe2, LogOut, Settings as SettingsIcon, Shield, ShieldCheck, ShieldUser } from 'lucide-preact';
+import { ArrowUpDown, Cloud, FileClock, Globe2, LogOut, Settings as SettingsIcon, Shield, ShieldCheck, ShieldUser, Users } from 'lucide-preact';
 import type { ImportAttachmentFile, ImportResultSummary } from '@/components/ImportPage';
 import LoadingState from '@/components/LoadingState';
 import type { AdminBackupImportResponse, AdminBackupRunResponse, AdminBackupSettings, RemoteBackupBrowserResponse } from '@/lib/api/backup';
 import type { AuditLogFilters } from '@/lib/api/admin';
 import type { CiphersImportPayload } from '@/lib/api/vault';
 import { t } from '@/lib/i18n';
-import type { AccountPasskeyCredential, AdminInvite, AdminUser, AuditLogListResult, AuditLogSettings, AuthRequest, AuthorizedDevice, Cipher, CustomEquivalentDomain, DomainRules, Folder as VaultFolder, Profile, Send, SendDraft, SessionState, TwoFactorPasskeySettings, VaultDraft, YubiKeyOtpSettings } from '@/lib/types';
+import type { AccountPasskeyCredential, AdminInvite, AdminUser, AuditLogListResult, AuditLogSettings, AuthRequest, AuthorizedDevice, Cipher, CustomEquivalentDomain, DomainRules, Folder as VaultFolder, Profile, Send, SendDraft, SessionState, TwoFactorPasskeySettings, VaultCollection, VaultDraft, YubiKeyOtpSettings } from '@/lib/types';
+import type { AuthedFetch } from '@/lib/api/shared';
 import type { ExportRequest } from '@/lib/export-formats';
 
 const VaultPage = lazy(() => import('@/components/VaultPage'));
@@ -23,6 +24,7 @@ const AdminPage = lazy(() => import('@/components/AdminPage'));
 const LogCenterPage = lazy(() => import('@/components/LogCenterPage'));
 const BackupCenterPage = lazy(() => import('@/components/BackupCenterPage'));
 const ImportPage = lazy(() => import('@/components/ImportPage'));
+const OrganizationsPage = lazy(() => import('@/components/OrganizationsPage'));
 
 function RouteContentFallback() {
   return <LoadingState card lines={5} />;
@@ -48,6 +50,8 @@ export interface AppMainRoutesProps {
   decryptedCiphers: Cipher[];
   decryptedFolders: VaultFolder[];
   decryptedSends: Send[];
+  decryptedCollections?: VaultCollection[];
+  authedFetch?: AuthedFetch;
   vaultError: string;
   ciphersLoading: boolean;
   foldersLoading: boolean;
@@ -246,6 +250,22 @@ export default function AppMainRoutes(props: AppMainRoutesProps) {
           />
         </Suspense>
       </Route>
+      <Route path="/organizations">
+        {props.authedFetch ? (
+          <Suspense fallback={<RouteContentFallback />}>
+            <OrganizationsPage
+              authedFetch={props.authedFetch}
+              session={props.session}
+              profile={props.profile}
+              ciphers={props.decryptedCiphers}
+              onNotify={props.onNotify}
+              onRefreshVault={props.onRefreshVault}
+            />
+          </Suspense>
+        ) : (
+          <LoadingState card lines={5} />
+        )}
+      </Route>
       <Route path="/vault/totp">
         <Suspense fallback={<RouteContentFallback />}>
           <TotpCodesPage ciphers={props.decryptedCiphers} loading={props.ciphersLoading} onNotify={props.onNotify} />
@@ -349,6 +369,10 @@ export default function AppMainRoutes(props: AppMainRoutesProps) {
                 <Link href="/security/password-health" className="mobile-settings-link">
                   <ShieldCheck size={18} />
                   <span>{t('nav_password_security')}</span>
+                </Link>
+                <Link href="/organizations" className="mobile-settings-link">
+                  <Users size={18} />
+                  <span>{t('nav_organizations')}</span>
                 </Link>
                 <Link href={props.importRoute} className="mobile-settings-link">
                   <ArrowUpDown size={18} />

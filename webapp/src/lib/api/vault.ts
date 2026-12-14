@@ -1,4 +1,4 @@
-import { base64ToBytes, decryptBw, decryptBwFileData, decryptStr, encryptBw, encryptBwFileData, sha256Base64 } from '../crypto';
+import { base64ToBytes, bytesToBase64, decryptBw, decryptBwFileData, decryptStr, encryptBw, encryptBwFileData, sha256Base64 } from '../crypto';
 import type {
   Cipher,
   CipherPasswordHistoryEntry,
@@ -1029,7 +1029,7 @@ export async function repairCipherUriChecksums(
   let repaired = 0;
 
   for (const cipher of ciphers) {
-    if (!cipher?.id || cipher.type !== 1 || !cipher.login || !Array.isArray(cipher.login.uris)) continue;
+    if (!cipher?.id || cipher.organizationId || cipher.type !== 1 || !cipher.login || !Array.isArray(cipher.login.uris)) continue;
     let keys: { enc: Uint8Array; mac: Uint8Array; key: string | null } = {
       enc: userEnc,
       mac: userMac,
@@ -1263,7 +1263,7 @@ export async function repairCipherKeyMismatches(
   let repaired = 0;
 
   for (const cipher of ciphers) {
-    if (!cipher?.id || !looksLikeCipherString(cipher.key)) continue;
+    if (!cipher?.id || cipher.organizationId || !looksLikeCipherString(cipher.key)) continue;
     if (hasUnresolvedEncryptedFields(cipher) || hasEncryptedPasskeyFields(cipher)) continue;
     if (!(await hasItemKeyFieldMismatch(cipher, userEnc, userMac))) continue;
     const draft = draftFromDecryptedCipher(cipher);
@@ -1457,6 +1457,31 @@ export async function buildCipherImportPayload(session: SessionState, draft: Vau
   return buildCipherPayload(session, draft, null);
 }
 
+/**
+ * Re-encrypt a decrypted personal cipher with an organization key for
+ * PUT /api/ciphers/:id/share. The item key is dropped (fields are encrypted
+ * directly with the organization key, matching the official share flow for
+ * ciphers without a per-item key). Attachment metadata is not part of the
+ * share payload and keeps its existing encryption.
+ */
+export async function buildCipherPayloadForOrganization(
+  cipher: Cipher,
+  orgKey: { enc: Uint8Array; mac: Uint8Array }
+): Promise<Record<string, unknown>> {
+  const draft = draftFromDecryptedCipher(cipher);
+  draft.folderId = '';
+  const orgSession: SessionState = {
+    email: '',
+    symEncKey: bytesToBase64(orgKey.enc),
+    symMacKey: bytesToBase64(orgKey.mac),
+  };
+  const payload = await buildCipherPayload(orgSession, draft, { ...cipher, key: null });
+  payload.key = null;
+  payload.folderId = null;
+  delete payload.lastKnownRevisionDate;
+  return payload;
+}
+
 export async function createCipher(
   authedFetch: AuthedFetch,
   session: SessionState,
@@ -1481,12 +1506,31 @@ export async function updateCipher(
   cipher: Cipher,
   draft: VaultDraft,
   extraPayload?: Record<string, unknown>,
-  options?: { webRepair?: boolean }
+  options?: { webRepair?: boolean; organizationKey?: { enc: Uint8Array; mac: Uint8Array } }
 ): Promise<Cipher> {
   if (draft.id && draft.id !== cipher.id) {
     throw createApiError(t('txt_item_changed_elsewhere'), 400);
   }
-  const payload = await buildCipherPayload(session, draft, cipher);
+  let payload: Record<string, unknown>;
+  if (cipher.organizationId) {
+    // Organization items must stay encrypted with the organization key;
+    // never fall back to the personal user key.
+    if (!options?.organizationKey) {
+      throw createApiError(t('txt_org_key_unavailable'), 400);
+    }
+    const orgSession: SessionState = {
+      ...session,
+      symEncKey: bytesToBase64(options.organizationKey.enc),
+      symMacKey: bytesToBase64(options.organizationKey.mac),
+    };
+    payload = await buildCipherPayload(orgSession, { ...draft, folderId: '' }, { ...cipher, key: null });
+    payload.key = null;
+    payload.folderId = null;
+    payload.organizationId = cipher.organizationId;
+    payload.collectionIds = cipher.collectionIds ?? [];
+  } else {
+    payload = await buildCipherPayload(session, draft, cipher);
+  }
   if (extraPayload) {
     Object.assign(payload, extraPayload);
   }

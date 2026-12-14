@@ -1,4 +1,4 @@
-import type { Cipher, Folder, Send } from '../types';
+import type { Cipher, Folder, ProfileOrganization, Send, VaultCollection } from '../types';
 import { getVaultRevisionDate } from './auth';
 import { clearCachedVaultCoreSnapshot, loadCachedVaultCoreSnapshot, saveCachedVaultCoreSnapshot, type VaultCoreSnapshot } from '../vault-cache';
 import { parseJson, type AuthedFetch } from './shared';
@@ -7,6 +7,8 @@ interface VaultSyncResponse {
   ciphers?: Cipher[];
   folders?: Folder[];
   sends?: Send[];
+  collections?: VaultCollection[];
+  profile?: { organizations?: ProfileOrganization[]; organizationsNew?: ProfileOrganization[] };
 }
 
 const pendingVaultCoreRequests = new Map<string, Promise<VaultCoreSnapshot>>();
@@ -17,6 +19,12 @@ function normalizeSnapshot(body: VaultSyncResponse | null | undefined): VaultCor
     ciphers: Array.isArray(body?.ciphers) ? body!.ciphers! : [],
     folders: Array.isArray(body?.folders) ? body!.folders! : [],
     sends: Array.isArray(body?.sends) ? body!.sends! : [],
+    organizations: Array.isArray(body?.profile?.organizations)
+      ? body!.profile!.organizations!
+      : Array.isArray(body?.profile?.organizationsNew)
+        ? body!.profile!.organizationsNew!
+        : [],
+    collections: Array.isArray(body?.collections) ? body!.collections! : [],
   };
 }
 
@@ -25,6 +33,8 @@ function normalizeCachedSnapshot(snapshot: Partial<VaultCoreSnapshot> | null | u
     ciphers: Array.isArray(snapshot?.ciphers) ? snapshot.ciphers : [],
     folders: Array.isArray(snapshot?.folders) ? snapshot.folders : [],
     sends: Array.isArray(snapshot?.sends) ? snapshot.sends : [],
+    organizations: Array.isArray(snapshot?.organizations) ? snapshot.organizations : [],
+    collections: Array.isArray(snapshot?.collections) ? snapshot.collections : [],
   };
 }
 
@@ -76,7 +86,7 @@ export async function saveVaultCoreSyncSnapshot(
 
 export async function loadVaultCoreSyncSnapshot(authedFetch: AuthedFetch, cacheKey: string): Promise<VaultCoreSnapshot> {
   const normalizedKey = String(cacheKey || '').trim();
-  if (!normalizedKey) return { ciphers: [], folders: [], sends: [] };
+  if (!normalizedKey) return { ciphers: [], folders: [], sends: [], organizations: [], collections: [] };
 
   const existing = pendingVaultCoreRequests.get(normalizedKey);
   if (existing) return existing;

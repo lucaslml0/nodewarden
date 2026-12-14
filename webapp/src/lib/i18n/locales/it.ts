@@ -1460,7 +1460,47 @@ const it: Record<string, string> = {
 };
 
 Object.assign(it, {
-  "nav_password_security": "Sicurezza password", "txt_password_security": "Controllo sicurezza password", "txt_password_security_privacy": "Le password vengono controllate localmente. Solo un prefisso hash anonimo viene inviato al database delle violazioni dopo l'avvio.", "txt_check_password_security": "Avvia controllo", "txt_checking_password_security": "Controllo in corso", "txt_recheck_password_security": "Controlla di nuovo", "txt_password_security_ready": "Il tuo archivio è pronto per un controllo di sicurezza.", "txt_password_security_no_login": "Non ci sono password di accesso da controllare.", "txt_password_security_manual": "Il controllo parte solo quando lo scegli. I risultati restano solo in questa pagina.", "txt_password_security_no_login_help": "Aggiungi un accesso con password, quindi torna qui per controllarlo.", "txt_exposed_passwords": "Esposte", "txt_reused_passwords": "Riutilizzate", "txt_weak_passwords": "Deboli", "txt_passwords_checked": "Controllate", "txt_password_security_unavailable": "{count} controlli non hanno raggiunto il database delle violazioni. Non sono contrassegnati come sicuri.", "txt_password_security_not_checked": "Non controllata", "txt_password_exposed_count": "Trovata in {count} violazioni", "txt_password_reused_count": "Usata {count} volte", "txt_weak_password": "Password debole", "txt_no_password_risks": "Nessun rischio password trovato", "txt_open_vault": "Apri archivio", "txt_check_password_breach": "Controlla violazione", "txt_password_not_found_in_breaches": "Non trovata nel database delle violazioni", "txt_password_security_check_failed": "Impossibile completare il controllo delle violazioni."
+  "nav_password_security": "Sicurezza password", "txt_password_security": "Controllo sicurezza password", "txt_password_security_privacy": "Le password vengono controllate localmente. Solo un prefisso hash anonimo viene inviato al database delle violazioni dopo l'avvio.", "txt_check_password_security": "Avvia controllo", "txt_checking_password_security": "Controllo in corso", "txt_recheck_password_security": "Controlla di nuovo", "txt_password_security_ready": "Il tuo archivio è pronto per un controllo di sicurezza.", "txt_password_security_no_login": "Non ci sono password di accesso da controllare.", "txt_password_security_manual": "Il controllo parte solo quando lo scegli. I risultati restano solo in questa pagina.", "txt_password_security_no_login_help": "Aggiungi un accesso con password, quindi torna qui per controllarlo.", "txt_exposed_passwords": "Esposte", "txt_reused_passwords": "Riutilizzate", "txt_weak_passwords": "Deboli", "txt_passwords_checked": "Controllate", "txt_password_security_unavailable": "{count} controlli non hanno raggiunto il database delle violazioni. Non sono contrassegnati come sicuri.", "txt_password_security_not_checked": "Non controllata", "txt_password_exposed_count": "Trovata in {count} violazioni", "txt_password_reused_count": "Usata {count} volte", "txt_weak_password": "Password debole", "txt_no_password_risks": "Nessun rischio password trovato", "txt_open_vault": "Apri archivio", "txt_check_password_breach": "Controlla violazione", "txt_password_not_found_in_breaches": "Non trovata nel database delle violazioni", "txt_password_security_check_failed": "Impossibile completare il controllo delle violazioni.",
+  "nav_organizations": "Organizzazioni",
+  "txt_organizations": "Organizzazioni",
+  "txt_org_create": "Crea organizzazione",
+  "txt_org_name": "Nome organizzazione",
+  "txt_org_billing_email": "Email di fatturazione",
+  "txt_org_default_collection": "Raccolta predefinita",
+  "txt_org_members": "Membri",
+  "txt_org_collections": "Raccolte",
+  "txt_org_invite_member": "Invita membro",
+  "txt_org_member_email": "Email del membro",
+  "txt_org_role_owner": "Proprietario",
+  "txt_org_role_manager": "Gestore",
+  "txt_org_status_invited": "Invitato",
+  "txt_org_status_accepted": "Accettato",
+  "txt_org_status_confirmed": "Confermato",
+  "txt_org_status_revoked": "Revocato",
+  "txt_org_accept_invite": "Accetta invito",
+  "txt_org_waiting_confirm": "In attesa di conferma da un amministratore.",
+  "txt_org_confirm_member": "Conferma",
+  "txt_org_remove_member": "Rimuovi",
+  "txt_org_revoke_member": "Revoca",
+  "txt_org_restore_member": "Ripristina",
+  "txt_org_access_all": "Accesso a tutte le raccolte",
+  "txt_org_collection_name": "Nome raccolta",
+  "txt_org_new_collection": "Nuova raccolta",
+  "txt_org_read_only": "Sola lettura",
+  "txt_org_hide_passwords": "Nascondi password",
+  "txt_org_manage": "Gestisci",
+  "txt_org_share_item": "Condividi elemento",
+  "txt_org_share": "Condividi",
+  "txt_org_shared_items": "Elementi dell'organizzazione",
+  "txt_org_no_organizations": "Non sei ancora membro di alcuna organizzazione.",
+  "txt_org_delete": "Elimina organizzazione",
+  "txt_org_master_password": "Password principale",
+  "txt_org_saved": "Organizzazione aggiornata.",
+  "txt_org_load_failed": "Impossibile caricare i dati dell'organizzazione.",
+  "txt_org_key_unavailable": "Impossibile sbloccare la chiave dell'organizzazione.",
+  "txt_org_select_item": "Seleziona un elemento",
+  "txt_org_select_collections": "Seleziona raccolte",
+  "txt_org_attachment_unsupported": "Gli allegati non sono ancora supportati per gli elementi dell'organizzazione."
 });
 
 Object.assign(it, { "txt_password_security_last_checked": "Ultimo controllo: {value}" });

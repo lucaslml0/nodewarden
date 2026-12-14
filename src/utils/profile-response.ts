@@ -24,6 +24,9 @@ export function buildProfileResponse(
     yubikeyEnabled: isYubiKeyEnabled(user),
     key: user.key,
     privateKey: user.privateKey,
+    // Web Vault organization creation wraps the org key with the owner's
+    // public key; accountKeys carries it too, this is the flat shortcut.
+    publicKey: user.publicKey ?? null,
     accountKeys,
     securityStamp: user.securityStamp || user.id,
     organizations,

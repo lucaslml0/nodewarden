@@ -58,17 +58,28 @@ async function decryptCipherObjectFields<T extends Record<string, unknown>>(
   return next as T;
 }
 
+export interface OrganizationKeyPartsLike {
+  enc: Uint8Array;
+  mac: Uint8Array;
+}
+
 export async function decryptSingleCipher(
   cipher: Cipher,
   userEnc: Uint8Array,
   userMac: Uint8Array,
+  organizationKeys?: Record<string, OrganizationKeyPartsLike>
 ): Promise<Cipher> {
-  let itemEnc = userEnc;
-  let itemMac = userMac;
+  // Organization ciphers are encrypted with the organization key (or a
+  // per-item key wrapped by it); personal ciphers with the user key.
+  const orgKey = cipher.organizationId ? organizationKeys?.[cipher.organizationId] : undefined;
+  const baseEnc = orgKey?.enc ?? userEnc;
+  const baseMac = orgKey?.mac ?? userMac;
+  let itemEnc = baseEnc;
+  let itemMac = baseMac;
   let usesItemKey = false;
   if (cipher.key) {
     try {
-      const itemKey = await decryptBw(cipher.key, userEnc, userMac);
+      const itemKey = await decryptBw(cipher.key, baseEnc, baseMac);
       if (itemKey.length >= 64) {
         itemEnc = itemKey.slice(0, 32);
         itemMac = itemKey.slice(32, 64);
@@ -80,12 +91,14 @@ export async function decryptSingleCipher(
   }
 
   const canFallbackToUserKey = usesItemKey;
+  const fallbackEnc = baseEnc;
+  const fallbackMac = baseMac;
   let hasDecryptionFailure = false;
   const onDecryptError = () => { hasDecryptionFailure = true; };
   const decField = (val: string | null | undefined) =>
-    decryptCipherField(val, itemEnc, itemMac, userEnc, userMac, canFallbackToUserKey, onDecryptError);
+    decryptCipherField(val, itemEnc, itemMac, fallbackEnc, fallbackMac, canFallbackToUserKey, onDecryptError);
   const decObjFields = <T extends Record<string, unknown>>(src: T | null | undefined, flds: readonly string[]) =>
-    decryptCipherObjectFields(src, flds, itemEnc, itemMac, userEnc, userMac, canFallbackToUserKey, onDecryptError);
+    decryptCipherObjectFields(src, flds, itemEnc, itemMac, fallbackEnc, fallbackMac, canFallbackToUserKey, onDecryptError);
 
   const nextCipher: Cipher = {
     ...cipher,
@@ -199,7 +212,7 @@ export async function decryptSingleCipher(
   if (Array.isArray(cipher.attachments)) {
     nextCipher.attachments = await Promise.all(cipher.attachments.map(async (attachment) => ({
       ...attachment,
-      decFileName: await decryptCipherField(attachment.fileName, itemEnc, itemMac, userEnc, userMac, canFallbackToUserKey),
+      decFileName: await decryptCipherField(attachment.fileName, itemEnc, itemMac, fallbackEnc, fallbackMac, canFallbackToUserKey),
     })));
   }
 

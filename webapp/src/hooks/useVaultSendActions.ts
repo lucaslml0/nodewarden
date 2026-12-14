@@ -67,6 +67,7 @@ interface UseVaultSendActionsOptions {
   profile: Profile | null;
   defaultKdfIterations: number;
   encryptedCiphers: Cipher[] | undefined;
+  organizationKeysB64?: Record<string, { encB64: string; macB64: string }>;
   encryptedFolders: VaultFolder[] | undefined;
   refetchCiphers: () => Promise<{ data?: Cipher[] | undefined } | unknown>;
   refetchFolders: () => Promise<{ data?: VaultFolder[] | undefined } | unknown>;
@@ -255,6 +256,7 @@ export default function useVaultSendActions(options: UseVaultSendActionsOptions)
     patchDecryptedFolders,
     patchDecryptedSends,
     refreshVaultRevisionStamp,
+    organizationKeysB64,
   } = options;
   const [downloadingAttachmentKey, setDownloadingAttachmentKey] = useState('');
   const [attachmentDownloadPercent, setAttachmentDownloadPercent] = useState<number | null>(null);
@@ -545,7 +547,17 @@ export default function useVaultSendActions(options: UseVaultSendActionsOptions)
         }
         patchCipherBatch([cipher.id], () => optimistic, { patchEncrypted: false });
         try {
-          const updated = await updateCipher(authedFetch, session, cipher, draft);
+          if (cipher.organizationId && addFiles.length) {
+            const message = t('txt_org_attachment_unsupported');
+            onNotify('error', message);
+            throw new Error(message);
+          }
+          const orgKeyB64 = cipher.organizationId ? organizationKeysB64?.[cipher.organizationId] : undefined;
+          const updated = await updateCipher(authedFetch, session, cipher, draft, undefined, {
+            organizationKey: orgKeyB64
+              ? { enc: base64ToBytes(orgKeyB64.encB64), mac: base64ToBytes(orgKeyB64.macB64) }
+              : undefined,
+          });
           for (const attachmentId of removeAttachmentIds) {
             const id = String(attachmentId || '').trim();
             if (!id) continue;

@@ -1460,7 +1460,47 @@ const fi: Record<string, string> = {
 };
 
 Object.assign(fi, {
-  "nav_password_security": "Salasanasuojaus", "txt_password_security": "Salasanojen turvatarkistus", "txt_password_security_privacy": "Salasanat tarkistetaan paikallisesti. Vain anonyymi hajautteen alku lähetetään vuototietokantaan tarkistuksen alkaessa.", "txt_check_password_security": "Aloita tarkistus", "txt_checking_password_security": "Tarkistetaan", "txt_recheck_password_security": "Tarkista uudelleen", "txt_password_security_ready": "Holvisi on valmis turvatarkistukseen.", "txt_password_security_no_login": "Tarkistettavia kirjautumissalasanoja ei ole.", "txt_password_security_manual": "Tarkistus käynnistyy vain valinnastasi. Tulokset säilyvät vain tällä sivulla.", "txt_password_security_no_login_help": "Lisää kirjautuminen salasanalla ja palaa sitten tarkistamaan se.", "txt_exposed_passwords": "Vuotaneet", "txt_reused_passwords": "Uudelleenkäytetyt", "txt_weak_passwords": "Heikot", "txt_passwords_checked": "Tarkistettu", "txt_password_security_unavailable": "{count} salasanatarkistusta ei tavoittanut vuototietokantaa. Niitä ei merkitä turvallisiksi.", "txt_password_security_not_checked": "Ei tarkistettu", "txt_password_exposed_count": "Löytyi {count} vuodosta", "txt_password_reused_count": "Käytetty {count} kertaa", "txt_weak_password": "Heikko salasana", "txt_no_password_risks": "Salasanariskejä ei löytynyt", "txt_open_vault": "Avaa holvi", "txt_check_password_breach": "Tarkista vuoto", "txt_password_not_found_in_breaches": "Ei löytynyt vuototietokannasta", "txt_password_security_check_failed": "Vuototarkistusta ei voitu suorittaa."
+  "nav_password_security": "Salasanasuojaus", "txt_password_security": "Salasanojen turvatarkistus", "txt_password_security_privacy": "Salasanat tarkistetaan paikallisesti. Vain anonyymi hajautteen alku lähetetään vuototietokantaan tarkistuksen alkaessa.", "txt_check_password_security": "Aloita tarkistus", "txt_checking_password_security": "Tarkistetaan", "txt_recheck_password_security": "Tarkista uudelleen", "txt_password_security_ready": "Holvisi on valmis turvatarkistukseen.", "txt_password_security_no_login": "Tarkistettavia kirjautumissalasanoja ei ole.", "txt_password_security_manual": "Tarkistus käynnistyy vain valinnastasi. Tulokset säilyvät vain tällä sivulla.", "txt_password_security_no_login_help": "Lisää kirjautuminen salasanalla ja palaa sitten tarkistamaan se.", "txt_exposed_passwords": "Vuotaneet", "txt_reused_passwords": "Uudelleenkäytetyt", "txt_weak_passwords": "Heikot", "txt_passwords_checked": "Tarkistettu", "txt_password_security_unavailable": "{count} salasanatarkistusta ei tavoittanut vuototietokantaa. Niitä ei merkitä turvallisiksi.", "txt_password_security_not_checked": "Ei tarkistettu", "txt_password_exposed_count": "Löytyi {count} vuodosta", "txt_password_reused_count": "Käytetty {count} kertaa", "txt_weak_password": "Heikko salasana", "txt_no_password_risks": "Salasanariskejä ei löytynyt", "txt_open_vault": "Avaa holvi", "txt_check_password_breach": "Tarkista vuoto", "txt_password_not_found_in_breaches": "Ei löytynyt vuototietokannasta", "txt_password_security_check_failed": "Vuototarkistusta ei voitu suorittaa.",
+  "nav_organizations": "Organisaatiot",
+  "txt_organizations": "Organisaatiot",
+  "txt_org_create": "Luo organisaatio",
+  "txt_org_name": "Organisaation nimi",
+  "txt_org_billing_email": "Laskutussähköposti",
+  "txt_org_default_collection": "Oletuskokoelma",
+  "txt_org_members": "Jäsenet",
+  "txt_org_collections": "Kokoelmat",
+  "txt_org_invite_member": "Kutsu jäsen",
+  "txt_org_member_email": "Jäsenen sähköposti",
+  "txt_org_role_owner": "Omistaja",
+  "txt_org_role_manager": "Päällikkö",
+  "txt_org_status_invited": "Kutsuttu",
+  "txt_org_status_accepted": "Hyväksytty",
+  "txt_org_status_confirmed": "Vahvistettu",
+  "txt_org_status_revoked": "Peruttu",
+  "txt_org_accept_invite": "Hyväksy kutsu",
+  "txt_org_waiting_confirm": "Odottaa ylläpitäjän vahvistusta.",
+  "txt_org_confirm_member": "Vahvista",
+  "txt_org_remove_member": "Poista",
+  "txt_org_revoke_member": "Peruuta",
+  "txt_org_restore_member": "Palauta",
+  "txt_org_access_all": "Pääsy kaikkiin kokoelmiin",
+  "txt_org_collection_name": "Kokoelman nimi",
+  "txt_org_new_collection": "Uusi kokoelma",
+  "txt_org_read_only": "Vain luku",
+  "txt_org_hide_passwords": "Piilota salasanat",
+  "txt_org_manage": "Hallitse",
+  "txt_org_share_item": "Jaa kohde",
+  "txt_org_share": "Jaa",
+  "txt_org_shared_items": "Organisaation kohteet",
+  "txt_org_no_organizations": "Et ole vielä minkään organisaation jäsen.",
+  "txt_org_delete": "Poista organisaatio",
+  "txt_org_master_password": "Pääsalasana",
+  "txt_org_saved": "Organisaatio päivitetty.",
+  "txt_org_load_failed": "Organisaatiotietojen lataus epäonnistui.",
+  "txt_org_key_unavailable": "Organisaatioavainta ei voitu avata.",
+  "txt_org_select_item": "Valitse kohde",
+  "txt_org_select_collections": "Valitse kokoelmat",
+  "txt_org_attachment_unsupported": "Liitteitä ei vielä tueta organisaatiokohteissa."
 });
 
 Object.assign(fi, { "txt_password_security_last_checked": "Tarkistettu viimeksi: {value}" });

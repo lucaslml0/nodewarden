@@ -1460,7 +1460,47 @@ const fr: Record<string, string> = {
 };
 
 Object.assign(fr, {
-  "nav_password_security": "Sécurité des mots de passe", "txt_password_security": "Vérification de sécurité", "txt_password_security_privacy": "Les mots de passe sont vérifiés localement. Seul un préfixe de hachage anonyme est envoyé à la base de fuites après le démarrage.", "txt_check_password_security": "Lancer la vérification", "txt_checking_password_security": "Vérification", "txt_recheck_password_security": "Vérifier à nouveau", "txt_password_security_ready": "Votre coffre est prêt pour une vérification de sécurité.", "txt_password_security_no_login": "Aucun mot de passe de connexion à vérifier.", "txt_password_security_manual": "La vérification ne démarre que sur votre demande. Les résultats restent sur cette page.", "txt_password_security_no_login_help": "Ajoutez une connexion avec mot de passe, puis revenez ici pour la vérifier.", "txt_exposed_passwords": "Exposés", "txt_reused_passwords": "Réutilisés", "txt_weak_passwords": "Faibles", "txt_passwords_checked": "Vérifiés", "txt_password_security_unavailable": "{count} vérifications n'ont pas pu joindre la base de fuites. Elles ne sont pas marquées comme sûres.", "txt_password_security_not_checked": "Non vérifié", "txt_password_exposed_count": "Trouvé dans {count} fuites", "txt_password_reused_count": "Utilisé {count} fois", "txt_weak_password": "Mot de passe faible", "txt_no_password_risks": "Aucun risque de mot de passe détecté", "txt_open_vault": "Ouvrir le coffre", "txt_check_password_breach": "Vérifier la fuite", "txt_password_not_found_in_breaches": "Introuvable dans la base de fuites", "txt_password_security_check_failed": "La vérification de fuite n'a pas pu être terminée."
+  "nav_password_security": "Sécurité des mots de passe", "txt_password_security": "Vérification de sécurité", "txt_password_security_privacy": "Les mots de passe sont vérifiés localement. Seul un préfixe de hachage anonyme est envoyé à la base de fuites après le démarrage.", "txt_check_password_security": "Lancer la vérification", "txt_checking_password_security": "Vérification", "txt_recheck_password_security": "Vérifier à nouveau", "txt_password_security_ready": "Votre coffre est prêt pour une vérification de sécurité.", "txt_password_security_no_login": "Aucun mot de passe de connexion à vérifier.", "txt_password_security_manual": "La vérification ne démarre que sur votre demande. Les résultats restent sur cette page.", "txt_password_security_no_login_help": "Ajoutez une connexion avec mot de passe, puis revenez ici pour la vérifier.", "txt_exposed_passwords": "Exposés", "txt_reused_passwords": "Réutilisés", "txt_weak_passwords": "Faibles", "txt_passwords_checked": "Vérifiés", "txt_password_security_unavailable": "{count} vérifications n'ont pas pu joindre la base de fuites. Elles ne sont pas marquées comme sûres.", "txt_password_security_not_checked": "Non vérifié", "txt_password_exposed_count": "Trouvé dans {count} fuites", "txt_password_reused_count": "Utilisé {count} fois", "txt_weak_password": "Mot de passe faible", "txt_no_password_risks": "Aucun risque de mot de passe détecté", "txt_open_vault": "Ouvrir le coffre", "txt_check_password_breach": "Vérifier la fuite", "txt_password_not_found_in_breaches": "Introuvable dans la base de fuites", "txt_password_security_check_failed": "La vérification de fuite n'a pas pu être terminée.",
+  "nav_organizations": "Organisations",
+  "txt_organizations": "Organisations",
+  "txt_org_create": "Créer une organisation",
+  "txt_org_name": "Nom de l'organisation",
+  "txt_org_billing_email": "E-mail de facturation",
+  "txt_org_default_collection": "Collection par défaut",
+  "txt_org_members": "Membres",
+  "txt_org_collections": "Collections partagées",
+  "txt_org_invite_member": "Inviter un membre",
+  "txt_org_member_email": "E-mail du membre",
+  "txt_org_role_owner": "Propriétaire",
+  "txt_org_role_manager": "Gestionnaire",
+  "txt_org_status_invited": "Invité",
+  "txt_org_status_accepted": "Accepté",
+  "txt_org_status_confirmed": "Confirmé",
+  "txt_org_status_revoked": "Révoqué",
+  "txt_org_accept_invite": "Accepter l'invitation",
+  "txt_org_waiting_confirm": "En attente de confirmation par un administrateur.",
+  "txt_org_confirm_member": "Confirmer",
+  "txt_org_remove_member": "Retirer",
+  "txt_org_revoke_member": "Révoquer",
+  "txt_org_restore_member": "Restaurer",
+  "txt_org_access_all": "Accès à toutes les collections",
+  "txt_org_collection_name": "Nom de la collection",
+  "txt_org_new_collection": "Nouvelle collection",
+  "txt_org_read_only": "Lecture seule",
+  "txt_org_hide_passwords": "Masquer les mots de passe",
+  "txt_org_manage": "Gérer",
+  "txt_org_share_item": "Partager un élément",
+  "txt_org_share": "Partager",
+  "txt_org_shared_items": "Éléments de l'organisation",
+  "txt_org_no_organizations": "Vous n'êtes membre d'aucune organisation.",
+  "txt_org_delete": "Supprimer l'organisation",
+  "txt_org_master_password": "Mot de passe principal",
+  "txt_org_saved": "Organisation mise à jour.",
+  "txt_org_load_failed": "Échec du chargement des données de l'organisation.",
+  "txt_org_key_unavailable": "La clé de votre organisation n'a pas pu être déverrouillée.",
+  "txt_org_select_item": "Sélectionner un élément",
+  "txt_org_select_collections": "Sélectionner les collections",
+  "txt_org_attachment_unsupported": "Les pièces jointes ne sont pas encore prises en charge pour les éléments d'organisation."
 });
 
 Object.assign(fr, { "txt_password_security_last_checked": "Dernière vérification : {value}" });

@@ -1460,7 +1460,47 @@ const sv: Record<string, string> = {
 };
 
 Object.assign(sv, {
-  "nav_password_security": "Lösenordssäkerhet", "txt_password_security": "Säkerhetskontroll för lösenord", "txt_password_security_privacy": "Lösenord kontrolleras lokalt. Endast ett anonymt hashprefix skickas till läckdatabasen när du startar kontrollen.", "txt_check_password_security": "Starta kontroll", "txt_checking_password_security": "Kontrollerar", "txt_recheck_password_security": "Kontrollera igen", "txt_password_security_ready": "Ditt valv är redo för en säkerhetskontroll.", "txt_password_security_no_login": "Det finns inga inloggningslösenord att kontrollera.", "txt_password_security_manual": "Kontrollen startar bara när du väljer den. Resultaten stannar på denna sida.", "txt_password_security_no_login_help": "Lägg till en inloggning med lösenord och återvänd sedan hit för att kontrollera den.", "txt_exposed_passwords": "Läckta", "txt_reused_passwords": "Återanvända", "txt_weak_passwords": "Svaga", "txt_passwords_checked": "Kontrollerade", "txt_password_security_unavailable": "{count} lösenordskontroller kunde inte nå läckdatabasen. De markeras inte som säkra.", "txt_password_security_not_checked": "Inte kontrollerad", "txt_password_exposed_count": "Hittades i {count} läckor", "txt_password_reused_count": "Användes {count} gånger", "txt_weak_password": "Svagt lösenord", "txt_no_password_risks": "Inga lösenordsrisker hittades", "txt_open_vault": "Öppna valv", "txt_check_password_breach": "Kontrollera läcka", "txt_password_not_found_in_breaches": "Hittades inte i läckdatabasen", "txt_password_security_check_failed": "Läckkontrollen kunde inte slutföras."
+  "nav_password_security": "Lösenordssäkerhet", "txt_password_security": "Säkerhetskontroll för lösenord", "txt_password_security_privacy": "Lösenord kontrolleras lokalt. Endast ett anonymt hashprefix skickas till läckdatabasen när du startar kontrollen.", "txt_check_password_security": "Starta kontroll", "txt_checking_password_security": "Kontrollerar", "txt_recheck_password_security": "Kontrollera igen", "txt_password_security_ready": "Ditt valv är redo för en säkerhetskontroll.", "txt_password_security_no_login": "Det finns inga inloggningslösenord att kontrollera.", "txt_password_security_manual": "Kontrollen startar bara när du väljer den. Resultaten stannar på denna sida.", "txt_password_security_no_login_help": "Lägg till en inloggning med lösenord och återvänd sedan hit för att kontrollera den.", "txt_exposed_passwords": "Läckta", "txt_reused_passwords": "Återanvända", "txt_weak_passwords": "Svaga", "txt_passwords_checked": "Kontrollerade", "txt_password_security_unavailable": "{count} lösenordskontroller kunde inte nå läckdatabasen. De markeras inte som säkra.", "txt_password_security_not_checked": "Inte kontrollerad", "txt_password_exposed_count": "Hittades i {count} läckor", "txt_password_reused_count": "Användes {count} gånger", "txt_weak_password": "Svagt lösenord", "txt_no_password_risks": "Inga lösenordsrisker hittades", "txt_open_vault": "Öppna valv", "txt_check_password_breach": "Kontrollera läcka", "txt_password_not_found_in_breaches": "Hittades inte i läckdatabasen", "txt_password_security_check_failed": "Läckkontrollen kunde inte slutföras.",
+  "nav_organizations": "Organisationer",
+  "txt_organizations": "Organisationer",
+  "txt_org_create": "Skapa organisation",
+  "txt_org_name": "Organisationsnamn",
+  "txt_org_billing_email": "Fakturerings-e-post",
+  "txt_org_default_collection": "Standardkollektion",
+  "txt_org_members": "Medlemmar",
+  "txt_org_collections": "Kollektioner",
+  "txt_org_invite_member": "Bjud in medlem",
+  "txt_org_member_email": "Medlemmens e-post",
+  "txt_org_role_owner": "Ägare",
+  "txt_org_role_manager": "Chef",
+  "txt_org_status_invited": "Inbjuden",
+  "txt_org_status_accepted": "Accepterad",
+  "txt_org_status_confirmed": "Bekräftad",
+  "txt_org_status_revoked": "Återkallad",
+  "txt_org_accept_invite": "Acceptera inbjudan",
+  "txt_org_waiting_confirm": "Väntar på bekräftelse från en administratör.",
+  "txt_org_confirm_member": "Bekräfta",
+  "txt_org_remove_member": "Ta bort",
+  "txt_org_revoke_member": "Återkalla",
+  "txt_org_restore_member": "Återställ",
+  "txt_org_access_all": "Åtkomst till alla kollektioner",
+  "txt_org_collection_name": "Kollektionsnamn",
+  "txt_org_new_collection": "Ny kollektion",
+  "txt_org_read_only": "Endast läsning",
+  "txt_org_hide_passwords": "Dölj lösenord",
+  "txt_org_manage": "Hantera",
+  "txt_org_share_item": "Dela ett objekt",
+  "txt_org_share": "Dela",
+  "txt_org_shared_items": "Organisationsobjekt",
+  "txt_org_no_organizations": "Du är inte medlem i någon organisation än.",
+  "txt_org_delete": "Ta bort organisation",
+  "txt_org_master_password": "Huvudlösenord",
+  "txt_org_saved": "Organisationen uppdaterad.",
+  "txt_org_load_failed": "Det gick inte att läsa in organisationsdata.",
+  "txt_org_key_unavailable": "Organisationsnyckeln kunde inte låsas upp.",
+  "txt_org_select_item": "Välj ett objekt",
+  "txt_org_select_collections": "Välj kollektioner",
+  "txt_org_attachment_unsupported": "Bilagor stöds ännu inte för organisationsobjekt."
 });
 
 Object.assign(sv, { "txt_password_security_last_checked": "Senast kontrollerad: {value}" });

@@ -1460,7 +1460,47 @@ const de: Record<string, string> = {
 };
 
 Object.assign(de, {
-  "nav_password_security": "Passwortsicherheit", "txt_password_security": "Passwort-Sicherheitsprüfung", "txt_password_security_privacy": "Passwörter werden lokal geprüft. Erst nach dem Start wird nur ein anonymer Hash-Präfix an die Leckdatenbank gesendet.", "txt_check_password_security": "Prüfung starten", "txt_checking_password_security": "Prüfung läuft", "txt_recheck_password_security": "Erneut prüfen", "txt_password_security_ready": "Ihr Tresor ist für eine Sicherheitsprüfung bereit.", "txt_password_security_no_login": "Es gibt keine Login-Passwörter zu prüfen.", "txt_password_security_manual": "Die Prüfung startet nur auf Ihre Anfrage. Ergebnisse bleiben nur auf dieser Seite.", "txt_password_security_no_login_help": "Fügen Sie einen Login-Eintrag mit Passwort hinzu und prüfen Sie ihn anschließend hier.", "txt_exposed_passwords": "Geleakt", "txt_reused_passwords": "Wiederverwendet", "txt_weak_passwords": "Schwach", "txt_passwords_checked": "Geprüft", "txt_password_security_unavailable": "{count} Passwortprüfungen konnten die Leckdatenbank nicht erreichen. Sie werden nicht als sicher markiert.", "txt_password_security_not_checked": "Nicht geprüft", "txt_password_exposed_count": "In {count} Lecks gefunden", "txt_password_reused_count": "{count}-mal verwendet", "txt_weak_password": "Schwaches Passwort", "txt_no_password_risks": "Keine Passwortrisiken gefunden", "txt_open_vault": "Tresor öffnen", "txt_check_password_breach": "Leck prüfen", "txt_password_not_found_in_breaches": "Nicht in der Leckdatenbank gefunden", "txt_password_security_check_failed": "Die Leckprüfung konnte nicht abgeschlossen werden."
+  "nav_password_security": "Passwortsicherheit", "txt_password_security": "Passwort-Sicherheitsprüfung", "txt_password_security_privacy": "Passwörter werden lokal geprüft. Erst nach dem Start wird nur ein anonymer Hash-Präfix an die Leckdatenbank gesendet.", "txt_check_password_security": "Prüfung starten", "txt_checking_password_security": "Prüfung läuft", "txt_recheck_password_security": "Erneut prüfen", "txt_password_security_ready": "Ihr Tresor ist für eine Sicherheitsprüfung bereit.", "txt_password_security_no_login": "Es gibt keine Login-Passwörter zu prüfen.", "txt_password_security_manual": "Die Prüfung startet nur auf Ihre Anfrage. Ergebnisse bleiben nur auf dieser Seite.", "txt_password_security_no_login_help": "Fügen Sie einen Login-Eintrag mit Passwort hinzu und prüfen Sie ihn anschließend hier.", "txt_exposed_passwords": "Geleakt", "txt_reused_passwords": "Wiederverwendet", "txt_weak_passwords": "Schwach", "txt_passwords_checked": "Geprüft", "txt_password_security_unavailable": "{count} Passwortprüfungen konnten die Leckdatenbank nicht erreichen. Sie werden nicht als sicher markiert.", "txt_password_security_not_checked": "Nicht geprüft", "txt_password_exposed_count": "In {count} Lecks gefunden", "txt_password_reused_count": "{count}-mal verwendet", "txt_weak_password": "Schwaches Passwort", "txt_no_password_risks": "Keine Passwortrisiken gefunden", "txt_open_vault": "Tresor öffnen", "txt_check_password_breach": "Leck prüfen", "txt_password_not_found_in_breaches": "Nicht in der Leckdatenbank gefunden", "txt_password_security_check_failed": "Die Leckprüfung konnte nicht abgeschlossen werden.",
+  "nav_organizations": "Organisationen",
+  "txt_organizations": "Organisationen",
+  "txt_org_create": "Organisation erstellen",
+  "txt_org_name": "Organisationsname",
+  "txt_org_billing_email": "Rechnungs-E-Mail",
+  "txt_org_default_collection": "Standard-Sammlung",
+  "txt_org_members": "Mitglieder",
+  "txt_org_collections": "Sammlungen",
+  "txt_org_invite_member": "Mitglied einladen",
+  "txt_org_member_email": "Mitglieds-E-Mail",
+  "txt_org_role_owner": "Eigentümer",
+  "txt_org_role_manager": "Verwalter",
+  "txt_org_status_invited": "Eingeladen",
+  "txt_org_status_accepted": "Angenommen",
+  "txt_org_status_confirmed": "Bestätigt",
+  "txt_org_status_revoked": "Widerrufen",
+  "txt_org_accept_invite": "Einladung annehmen",
+  "txt_org_waiting_confirm": "Warten auf Bestätigung durch einen Admin.",
+  "txt_org_confirm_member": "Bestätigen",
+  "txt_org_remove_member": "Entfernen",
+  "txt_org_revoke_member": "Widerrufen",
+  "txt_org_restore_member": "Wiederherstellen",
+  "txt_org_access_all": "Zugriff auf alle Sammlungen",
+  "txt_org_collection_name": "Sammlungsname",
+  "txt_org_new_collection": "Neue Sammlung",
+  "txt_org_read_only": "Nur Lesen",
+  "txt_org_hide_passwords": "Passwörter ausblenden",
+  "txt_org_manage": "Verwalten",
+  "txt_org_share_item": "Element teilen",
+  "txt_org_share": "Teilen",
+  "txt_org_shared_items": "Organisationselemente",
+  "txt_org_no_organizations": "Sie sind noch kein Mitglied einer Organisation.",
+  "txt_org_delete": "Organisation löschen",
+  "txt_org_master_password": "Master-Passwort",
+  "txt_org_saved": "Organisation aktualisiert.",
+  "txt_org_load_failed": "Organisationsdaten konnten nicht geladen werden.",
+  "txt_org_key_unavailable": "Ihr Organisationsschlüssel konnte nicht entsperrt werden.",
+  "txt_org_select_item": "Element auswählen",
+  "txt_org_select_collections": "Sammlungen auswählen",
+  "txt_org_attachment_unsupported": "Anhänge werden für Organisationselemente noch nicht unterstützt."
 });
 
 Object.assign(de, { "txt_password_security_last_checked": "Zuletzt überprüft: {value}" });

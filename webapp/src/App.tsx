@@ -70,6 +70,8 @@ import { dispatchBackupProgress, type BackupProgressDetail } from '@/lib/backup-
 import { clearOfflineUnlockRecord } from '@/lib/offline-auth';
 import { clearPasswordSecurityCache } from '@/lib/password-security-cache';
 import { decryptSends, decryptVaultCore } from '@/lib/vault-decrypt';
+import { base64ToBytes, bytesToBase64 } from '@/lib/crypto';
+import { unwrapOrganizationKey } from '@/lib/organization-crypto';
 import { decryptSendsInWorker, decryptVaultCoreInWorker } from '@/lib/vault-worker';
 import {
   DEMO_CIPHERS,
@@ -85,7 +87,7 @@ import {
   createDemoMainRoutesProps,
 } from '@/lib/demo';
 import type { AdminBackupSettings } from '@/lib/api/backup';
-import type { AdminInvite, AdminUser, AppPhase, AuditLogSettings, AuthRequest, AuthorizedDevice, Cipher, CustomEquivalentDomain, DomainRules, Folder as VaultFolder, Profile, Send, SessionState } from '@/lib/types';
+import type { AdminInvite, AdminUser, AppPhase, AuditLogSettings, AuthRequest, AuthorizedDevice, Cipher, CustomEquivalentDomain, DomainRules, Folder as VaultFolder, Profile, Send, SessionState, VaultCollection } from '@/lib/types';
 import type { VaultCoreSnapshot } from '@/lib/vault-cache';
 
 function isBackupProgressDetail(value: unknown): value is BackupProgressDetail {
@@ -262,6 +264,8 @@ export default function App() {
   const [decryptedFolders, setDecryptedFolders] = useState<VaultFolder[]>([]);
   const [decryptedCiphers, setDecryptedCiphers] = useState<Cipher[]>([]);
   const [decryptedSends, setDecryptedSends] = useState<Send[]>([]);
+  const [decryptedCollections, setDecryptedCollections] = useState<VaultCollection[]>([]);
+  const [organizationKeysB64, setOrganizationKeysB64] = useState<Record<string, { encB64: string; macB64: string }>>({});
   const [demoUsers, setDemoUsers] = useState<AdminUser[]>(() => DEMO_ADMIN_USERS.map((user) => ({ ...user })));
   const [demoInvites, setDemoInvites] = useState<AdminInvite[]>(() => DEMO_ADMIN_INVITES.map((invite) => ({ ...invite })));
   const [demoAuthorizedDevices, setDemoAuthorizedDevices] = useState<AuthorizedDevice[]>(() => DEMO_AUTHORIZED_DEVICES.map((device) => ({ ...device })));
@@ -1114,6 +1118,8 @@ export default function App() {
   const encryptedFolders = encryptedVaultCore?.folders;
   const encryptedCiphers = encryptedVaultCore?.ciphers;
   const encryptedSendsFromSync = encryptedVaultCore?.sends;
+  const encryptedOrganizations = encryptedVaultCore?.organizations;
+  const encryptedCollections = encryptedVaultCore?.collections;
   const sendsQueryKey = useMemo(() => ['sends', vaultCacheKey || session?.email] as const, [vaultCacheKey, session?.email]);
   const sendsQuery = useQuery({
     queryKey: sendsQueryKey,
@@ -1322,6 +1328,45 @@ export default function App() {
     uriChecksumRepairAttemptRef.current = '';
   }, [session?.accessToken]);
 
+  const profileOrganizations = (encryptedOrganizations && encryptedOrganizations.length
+    ? encryptedOrganizations
+    : profile?.organizations) || [];
+  const profileOrganizationsSignature = profileOrganizations
+    .map((org) => `${org.id}:${org.status}:${org.key || ''}`)
+    .join(',');
+  useEffect(() => {
+    if (IS_DEMO_MODE) return;
+    if (!session?.symEncKey || !session?.symMacKey || !profile?.privateKey) {
+      setOrganizationKeysB64((current) => (Object.keys(current).length ? {} : current));
+      return;
+    }
+    const confirmed = profileOrganizations.filter((org) => org.status === 2 && org.key);
+    if (!confirmed.length) {
+      setOrganizationKeysB64((current) => (Object.keys(current).length ? {} : current));
+      return;
+    }
+    let active = true;
+    void (async () => {
+      const userEnc = base64ToBytes(session.symEncKey!);
+      const userMac = base64ToBytes(session.symMacKey!);
+      const next: Record<string, { encB64: string; macB64: string }> = {};
+      for (const org of confirmed) {
+        try {
+          const parts = await unwrapOrganizationKey(org.key!, profile.privateKey!, userEnc, userMac);
+          next[org.id] = { encB64: bytesToBase64(parts.enc), macB64: bytesToBase64(parts.mac) };
+        } catch {
+          // Organization key cannot be unwrapped (e.g. key format from another
+          // client); its ciphers stay unresolved instead of failing the vault.
+        }
+      }
+      if (active) setOrganizationKeysB64(next);
+    })();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.symEncKey, session?.symMacKey, profile?.privateKey, profileOrganizationsSignature]);
+
   useEffect(() => {
     if (IS_DEMO_MODE) return;
     if (!session?.symEncKey || !session?.symMacKey) {
@@ -1344,6 +1389,8 @@ export default function App() {
           result = await decryptVaultCoreInWorker({
             folders: encryptedFolders,
             ciphers: encryptedCiphers,
+            collections: encryptedCollections || [],
+            organizationKeys: organizationKeysB64,
             symEncKeyB64: session.symEncKey!,
             symMacKeyB64: session.symMacKey!,
           });
@@ -1351,6 +1398,8 @@ export default function App() {
           result = await decryptVaultCore({
             folders: encryptedFolders,
             ciphers: encryptedCiphers,
+            collections: encryptedCollections || [],
+            organizationKeys: organizationKeysB64,
             symEncKeyB64: session.symEncKey!,
             symMacKeyB64: session.symMacKey!,
           });
@@ -1359,6 +1408,7 @@ export default function App() {
         if (!active) return;
         setDecryptedFolders(result.folders);
         setDecryptedCiphers(result.ciphers);
+        setDecryptedCollections(result.collections || []);
         setVaultInitialDecryptDone(true);
         if (!session.accessToken) return;
         const repairKey = `${session.accessToken}:${encryptedCiphers.map((cipher) => `${cipher.id}:${cipher.revisionDate || ''}`).join(',')}`;
@@ -1393,7 +1443,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [session?.symEncKey, session?.symMacKey, vaultCacheKey, encryptedFolders, encryptedCiphers]);
+  }, [session?.symEncKey, session?.symMacKey, vaultCacheKey, encryptedFolders, encryptedCiphers, encryptedCollections, organizationKeysB64]);
 
   useEffect(() => {
     if (IS_DEMO_MODE) return;
@@ -1469,6 +1519,8 @@ export default function App() {
       ciphers: Array.isArray(snapshot?.ciphers) ? snapshot.ciphers : [],
       folders: Array.isArray(snapshot?.folders) ? snapshot.folders : [],
       sends: Array.isArray(snapshot?.sends) ? snapshot.sends : [],
+      organizations: Array.isArray(snapshot?.organizations) ? snapshot.organizations : [],
+      collections: Array.isArray(snapshot?.collections) ? snapshot.collections : [],
     };
   }
 
@@ -1591,6 +1643,7 @@ export default function App() {
       const result = await decryptVaultCore({
         folders: [],
         ciphers: [encrypted],
+        organizationKeys: organizationKeysB64,
         symEncKeyB64: session.symEncKey,
         symMacKeyB64: session.symMacKey,
       });
@@ -1846,6 +1899,7 @@ export default function App() {
     defaultKdfIterations,
     encryptedCiphers,
     encryptedFolders,
+    organizationKeysB64,
     refetchCiphers: async () => {
       const result = await refetchVaultCoreData() as { data?: VaultCoreSnapshot };
       return { data: result.data?.ciphers };
@@ -1971,6 +2025,7 @@ export default function App() {
     if (location === '/vault/totp') return t('txt_verification_code');
     if (location === '/generator') return t('txt_password_generator');
     if (location === '/sends') return t('nav_sends');
+    if (location === '/organizations') return t('nav_organizations');
     if (location === '/admin') return t('nav_admin_panel');
     if (location === '/logs') return t('nav_log_center');
     if (location === LEGACY_DEVICE_MANAGEMENT_ROUTE || location === DEVICE_MANAGEMENT_ROUTE) return t('nav_device_management');
@@ -2021,7 +2076,9 @@ export default function App() {
   }, [phase, mobileLayout, location, navigate]);
 
   const mainRoutesProps = {
-    profile,
+    // Sync snapshot organizations are fresher than the profile query after
+    // organization mutations; merge them in for the Organizations page.
+    profile: profile ? { ...profile, organizations: profileOrganizations } : profile,
     profileLoading: profileQuery.isFetching && !profile,
     session,
     mobileLayout,
@@ -2033,6 +2090,8 @@ export default function App() {
     decryptedCiphers,
     decryptedFolders,
     decryptedSends,
+    decryptedCollections,
+    authedFetch,
     vaultError: vaultCoreQuery.isError && !encryptedVaultCore ? t('txt_load_vault_failed') : vaultDecryptError,
     ciphersLoading: !(vaultCoreQuery.isError && !encryptedVaultCore) && !vaultDecryptError && !vaultInitialDecryptDone,
     foldersLoading: !(vaultCoreQuery.isError && !encryptedVaultCore) && !vaultDecryptError && !vaultInitialDecryptDone,
