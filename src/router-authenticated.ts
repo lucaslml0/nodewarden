@@ -44,6 +44,8 @@ import {
   handleBulkRestoreCiphers,
   handleArchiveCipher,
   handleUnarchiveCipher,
+  handleShareCipher,
+  handleUpdateCipherCollections,
 } from './handlers/ciphers';
 import {
   handleGetFolders,
@@ -67,6 +69,7 @@ import {
   handleRemoveSendAuth,
 } from './handlers/sends';
 import { handleSync } from './handlers/sync';
+import { handleOrganizationRoute } from './handlers/organizations';
 import { handleCiphersImport } from './handlers/import';
 import {
   handleCreateAttachment,
@@ -344,7 +347,8 @@ export async function handleAuthenticatedRoute(
     if (subPath === '/archive' && (method === 'PUT' || method === 'POST')) return handleArchiveCipher(request, env, userId, cipherId);
     if (subPath === '/unarchive' && (method === 'PUT' || method === 'POST')) return handleUnarchiveCipher(request, env, userId, cipherId);
     if (subPath === '/partial' && (method === 'PUT' || method === 'POST')) return handlePartialUpdateCipher(request, env, userId, cipherId);
-    if (subPath === '/share' && method === 'POST') return handleGetCipher(request, env, userId, cipherId);
+    if (subPath === '/share' && (method === 'PUT' || method === 'POST')) return handleShareCipher(request, env, userId, cipherId);
+    if (subPath === '/collections' && (method === 'PUT' || method === 'POST')) return handleUpdateCipherCollections(request, env, userId, cipherId);
     if (subPath === '/details' && method === 'GET') return handleGetCipher(request, env, userId, cipherId);
     if (subPath === '/attachment/v2' && method === 'POST') return handleCreateAttachment(request, env, userId, cipherId);
     if (subPath === '/attachment' && method === 'POST') return handleCreateAttachment(request, env, userId, cipherId);
@@ -408,18 +412,11 @@ export async function handleAuthenticatedRoute(
     return errorResponse('Method not allowed', 405);
   }
 
-  if (path === '/api/collections' || path.startsWith('/api/collections/')) {
-    if (method === 'GET') {
-      return jsonResponse({ data: [], object: 'list', continuationToken: null });
-    }
-    return null;
-  }
-
-  if (path === '/api/organizations' || path.startsWith('/api/organizations/')) {
-    if (method === 'GET') {
-      return jsonResponse({ data: [], object: 'list', continuationToken: null });
-    }
-    return null;
+  if (
+    path === '/api/collections' || path.startsWith('/api/collections/') ||
+    path === '/api/organizations' || path.startsWith('/api/organizations/')
+  ) {
+    return handleOrganizationRoute(request, env, userId, currentUser, path, method);
   }
 
   if (path === '/api/sends') {

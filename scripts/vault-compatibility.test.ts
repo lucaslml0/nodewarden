@@ -32,7 +32,7 @@ async function fixture(ctx: TestContext) {
     CREATE TABLE ciphers(id TEXT PRIMARY KEY, user_id TEXT, type INTEGER,
       folder_id TEXT, name TEXT, notes TEXT, favorite INTEGER, data TEXT,
       reprompt INTEGER, key TEXT, created_at TEXT, updated_at TEXT,
-      archived_at TEXT, deleted_at TEXT);
+      archived_at TEXT, deleted_at TEXT, organization_id TEXT);
     CREATE TABLE attachments(id TEXT PRIMARY KEY, cipher_id TEXT,
       file_name TEXT, size INTEGER, size_name TEXT, key TEXT);
     CREATE TABLE folders(id TEXT PRIMARY KEY, user_id TEXT, name TEXT,
@@ -301,8 +301,8 @@ test('concurrent saves from the same revision accept only one, even in the same 
 
 test('a competing deletion cannot be resurrected by a delayed update', async (ctx) => {
   const f = await fixture(ctx);
-  const get = StorageService.prototype.getCipherForUser;
-  ctx.mock.method(StorageService.prototype, 'getCipherForUser', async function (this: StorageService, ...args: [string, string]) {
+  const get = StorageService.prototype.getCipher;
+  ctx.mock.method(StorageService.prototype, 'getCipher', async function (this: StorageService, ...args: [string]) {
     const result = await get.apply(this, args);
     await f.storage.deleteCipher(id, owner);
     return result;

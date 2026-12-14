@@ -25,6 +25,7 @@ interface CipherRow {
   updated_at: string;
   archived_at: string | null;
   deleted_at: string | null;
+  organization_id: string | null;
 }
 
 const CIPHER_SCALAR_DATA_KEYS = new Set([
@@ -51,6 +52,9 @@ const CIPHER_SCALAR_DATA_KEYS = new Set([
   'revisionDate',
   'lastKnownRevisionDate',
   'LastKnownRevisionDate',
+  'organizationId',
+  'organization_id',
+  'collectionIds',
   'archivedAt',
   'archived_at',
   'archivedDate',
@@ -90,6 +94,11 @@ function parseCipherRow(row: CipherRow | null | undefined): Cipher | null {
       updatedAt: row.updated_at,
       archivedAt: row.archived_at ?? parsed.archivedAt ?? parsed.archivedDate ?? null,
       deletedAt: row.deleted_at ?? parsed.deletedAt ?? parsed.deletedDate ?? null,
+      // organization_id column is authoritative; any organizationId /
+      // collectionIds inside the legacy JSON payload is client-supplied
+      // and must not be trusted.
+      organizationId: normalizeOptionalId(row.organization_id ?? null),
+      collectionIds: [],
     };
   } catch {
     console.error('Corrupted cipher data, id:', row.id);
@@ -98,7 +107,7 @@ function parseCipherRow(row: CipherRow | null | undefined): Cipher | null {
 }
 
 function selectCipherColumns(): string {
-  return 'id, user_id, type, folder_id, name, notes, favorite, data, reprompt, key, created_at, updated_at, archived_at, deleted_at';
+  return 'id, user_id, type, folder_id, name, notes, favorite, data, reprompt, key, created_at, updated_at, archived_at, deleted_at, organization_id';
 }
 
 export async function getCipher(db: D1Database, id: string): Promise<Cipher | null> {
@@ -121,10 +130,10 @@ export async function saveCipher(db: D1Database, safeBind: SafeBind, cipher: Cip
   const folderId = normalizeOptionalId(cipher.folderId);
   const data = buildCipherData(cipher, folderId);
   const stmt = db.prepare(
-    'INSERT INTO ciphers(id, user_id, type, folder_id, name, notes, favorite, data, reprompt, key, created_at, updated_at, archived_at, deleted_at) ' +
-    'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+    'INSERT INTO ciphers(id, user_id, type, folder_id, name, notes, favorite, data, reprompt, key, created_at, updated_at, archived_at, deleted_at, organization_id) ' +
+    'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
     'ON CONFLICT(id) DO UPDATE SET ' +
-    'type=excluded.type, folder_id=excluded.folder_id, name=excluded.name, notes=excluded.notes, favorite=excluded.favorite, data=excluded.data, reprompt=excluded.reprompt, key=excluded.key, updated_at=excluded.updated_at, archived_at=excluded.archived_at, deleted_at=excluded.deleted_at ' +
+    'type=excluded.type, folder_id=excluded.folder_id, name=excluded.name, notes=excluded.notes, favorite=excluded.favorite, data=excluded.data, reprompt=excluded.reprompt, key=excluded.key, updated_at=excluded.updated_at, archived_at=excluded.archived_at, deleted_at=excluded.deleted_at, organization_id=excluded.organization_id ' +
     'WHERE user_id=excluded.user_id'
   );
   await safeBind(
@@ -142,7 +151,8 @@ export async function saveCipher(db: D1Database, safeBind: SafeBind, cipher: Cip
     cipher.createdAt,
     cipher.updatedAt,
     cipher.archivedAt ?? null,
-    cipher.deletedAt
+    cipher.deletedAt,
+    normalizeOptionalId(cipher.organizationId ?? null)
   ).run();
 }
 
@@ -157,12 +167,12 @@ export async function updateCipherIfUnchanged(
   const folderId = normalizeOptionalId(cipher.folderId);
   const result = await safeBind(
     db.prepare(
-      'UPDATE ciphers SET type=?, folder_id=?, name=?, notes=?, favorite=?, data=?, reprompt=?, key=?, updated_at=?, archived_at=?, deleted_at=? ' +
+      'UPDATE ciphers SET type=?, folder_id=?, name=?, notes=?, favorite=?, data=?, reprompt=?, key=?, updated_at=?, archived_at=?, deleted_at=?, organization_id=? ' +
       'WHERE id=? AND user_id=? AND updated_at=?'
     ),
     Number(cipher.type) || 1, folderId, cipher.name, cipher.notes, cipher.favorite ? 1 : 0,
     buildCipherData(cipher, folderId), cipher.reprompt ?? 0, cipher.key, cipher.updatedAt,
-    cipher.archivedAt ?? null, cipher.deletedAt, cipher.id, cipher.userId, expectedUpdatedAt
+    cipher.archivedAt ?? null, cipher.deletedAt, normalizeOptionalId(cipher.organizationId ?? null), cipher.id, cipher.userId, expectedUpdatedAt
   ).run();
   return result.meta.changes === 1;
 }
@@ -173,6 +183,11 @@ function sanitizeIds(ids: string[]): string[] {
 
 export async function deleteCipher(db: D1Database, id: string, userId: string): Promise<void> {
   await db.prepare('DELETE FROM ciphers WHERE id = ? AND user_id = ?').bind(id, userId).run();
+}
+
+/** Hard delete without creator scope; caller must have checked cipher access. */
+export async function deleteCipherById(db: D1Database, id: string): Promise<void> {
+  await db.prepare('DELETE FROM ciphers WHERE id = ?').bind(id).run();
 }
 
 export async function bulkSoftDeleteCiphers(
@@ -197,7 +212,7 @@ export async function bulkSoftDeleteCiphers(
         `UPDATE ciphers
          SET deleted_at = ?, updated_at = ?,
              data = json_remove(data, '$.deletedAt', '$.deletedDate', '$.updatedAt', '$.revisionDate')
-         WHERE user_id = ? AND id IN (${placeholders})`
+         WHERE user_id = ? AND organization_id IS NULL AND id IN (${placeholders})`
       )
       .bind(now, now, userId, ...chunk)
       .run();
@@ -228,7 +243,7 @@ export async function bulkRestoreCiphers(
         `UPDATE ciphers
          SET deleted_at = NULL, updated_at = ?,
              data = json_remove(data, '$.deletedAt', '$.deletedDate', '$.updatedAt', '$.revisionDate')
-         WHERE user_id = ? AND id IN (${placeholders})`
+         WHERE user_id = ? AND organization_id IS NULL AND id IN (${placeholders})`
       )
       .bind(now, userId, ...chunk)
       .run();
@@ -252,7 +267,7 @@ export async function bulkDeleteCiphers(
   for (let i = 0; i < uniqueIds.length; i += chunkSize) {
     const chunk = uniqueIds.slice(i, i + chunkSize);
     const placeholders = chunk.map(() => '?').join(',');
-    await db.prepare(`DELETE FROM ciphers WHERE user_id = ? AND id IN (${placeholders})`).bind(userId, ...chunk).run();
+    await db.prepare(`DELETE FROM ciphers WHERE user_id = ? AND organization_id IS NULL AND id IN (${placeholders})`).bind(userId, ...chunk).run();
   }
 
   return updateRevisionDate(userId);
@@ -260,7 +275,7 @@ export async function bulkDeleteCiphers(
 
 export async function getAllCiphers(db: D1Database, userId: string): Promise<Cipher[]> {
   const res = await db
-    .prepare(`SELECT ${selectCipherColumns()} FROM ciphers WHERE user_id = ? ORDER BY updated_at DESC`)
+    .prepare(`SELECT ${selectCipherColumns()} FROM ciphers WHERE user_id = ? AND organization_id IS NULL ORDER BY updated_at DESC`)
     .bind(userId)
     .all<CipherRow>();
   return (res.results || []).flatMap((row) => {
@@ -282,7 +297,7 @@ export async function getCiphersPage(
   const res = await db
     .prepare(
       `SELECT ${selectCipherColumns()} FROM ciphers
-       WHERE user_id = ?
+       WHERE user_id = ? AND organization_id IS NULL
        ${whereDeleted}
        ORDER BY updated_at DESC
        LIMIT ? OFFSET ?`
@@ -310,7 +325,7 @@ export async function getCiphersByIds(
   for (let i = 0; i < uniqueIds.length; i += chunkSize) {
     const chunk = uniqueIds.slice(i, i + chunkSize);
     const placeholders = chunk.map(() => '?').join(',');
-    const stmt = db.prepare(`SELECT ${selectCipherColumns()} FROM ciphers WHERE user_id = ? AND id IN (${placeholders})`);
+    const stmt = db.prepare(`SELECT ${selectCipherColumns()} FROM ciphers WHERE user_id = ? AND organization_id IS NULL AND id IN (${placeholders})`);
     const res = await stmt.bind(userId, ...chunk).all<CipherRow>();
     out.push(
       ...(res.results || []).flatMap((row) => {
@@ -344,7 +359,7 @@ export async function bulkMoveCiphers(
         `UPDATE ciphers
          SET folder_id = ?, updated_at = ?,
              data = json_remove(data, '$.folderId', '$.folder_id', '$.updatedAt', '$.revisionDate')
-         WHERE user_id = ? AND id IN (${placeholders})`
+         WHERE user_id = ? AND organization_id IS NULL AND id IN (${placeholders})`
       )
       .bind(normalizedFolderId, now, userId, ...chunk)
       .run();
@@ -375,7 +390,7 @@ export async function bulkArchiveCiphers(
         `UPDATE ciphers
          SET archived_at = ?, updated_at = ?,
              data = json_remove(data, '$.archivedAt', '$.archivedDate', '$.updatedAt', '$.revisionDate')
-         WHERE user_id = ? AND id IN (${placeholders})
+         WHERE user_id = ? AND organization_id IS NULL AND id IN (${placeholders})
            AND deleted_at IS NULL
            AND json_extract(data, '$.deletedAt') IS NULL
            AND json_extract(data, '$.deletedDate') IS NULL`
@@ -409,7 +424,7 @@ export async function bulkUnarchiveCiphers(
         `UPDATE ciphers
          SET archived_at = NULL, updated_at = ?,
              data = json_remove(data, '$.archivedAt', '$.archivedDate', '$.updatedAt', '$.revisionDate')
-         WHERE user_id = ? AND id IN (${placeholders})`
+         WHERE user_id = ? AND organization_id IS NULL AND id IN (${placeholders})`
       )
       .bind(now, userId, ...chunk)
       .run();

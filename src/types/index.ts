@@ -248,6 +248,10 @@ export interface PasswordHistory {
 export interface Cipher {
   id: string;
   userId: string;
+  /** Owning organization, or null for a personal cipher. Server-owned. */
+  organizationId?: string | null;
+  /** Collections the cipher belongs to (organization ciphers). Server-owned. */
+  collectionIds?: string[];
   type: CipherType;
   folderId: string | null;
   name: string | null;
@@ -680,4 +684,65 @@ export interface SyncResponse {
     } | null;
   } | null;
   object: string;
+}
+
+// --- Organizations / roles (T20261214-016) ---
+// type aligns with Bitwarden OrganizationUserType, status with
+// OrganizationUserStatusType.
+export enum OrganizationUserType {
+  Owner = 0,
+  Admin = 1,
+  User = 2,
+  Manager = 3,
+}
+
+export enum OrganizationUserStatus {
+  Revoked = -1,
+  Invited = 0,
+  Accepted = 1,
+  Confirmed = 2,
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  billingEmail: string | null;
+  publicKey: string | null;
+  /** Organization private key encrypted with the organization key (EncString). */
+  privateKey: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrganizationUser {
+  id: string;
+  organizationId: string;
+  userId: string | null;
+  email: string;
+  type: OrganizationUserType;
+  status: OrganizationUserStatus;
+  /** Organization key encrypted with this member's public key; null until confirmed. */
+  key: string | null;
+  accessAll: boolean;
+  permissions: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Collection {
+  id: string;
+  organizationId: string;
+  /** Collection name encrypted with the organization key (EncString). */
+  name: string;
+  externalId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CollectionUserAccess {
+  collectionId: string;
+  organizationUserId: string;
+  readOnly: boolean;
+  hidePasswords: boolean;
+  manage: boolean;
 }

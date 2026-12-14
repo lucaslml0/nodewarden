@@ -1,6 +1,6 @@
 // IMPORTANT:
 // This is the runtime D1 schema bootstrap. Keep it in sync with
-// migrations/0001_init.sql. Any new table/column/index must be added to both
+// migrations/0001_init.sql and migrations/0002_organizations.sql. Any new table/column/index must be added to both
 // places together.
 //
 // WHEN CHANGING THIS:
@@ -41,10 +41,11 @@ const SCHEMA_STATEMENTS: readonly string[] = [
 
   'CREATE TABLE IF NOT EXISTS ciphers (' +
   'id TEXT PRIMARY KEY, user_id TEXT NOT NULL, type INTEGER NOT NULL, folder_id TEXT, name TEXT, notes TEXT, ' +
-  'favorite INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, reprompt INTEGER, key TEXT, ' +
+  'favorite INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, reprompt INTEGER, key TEXT, organization_id TEXT, ' +
   'created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived_at TEXT, deleted_at TEXT, ' +
   'FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)',
   'ALTER TABLE ciphers ADD COLUMN archived_at TEXT',
+  'ALTER TABLE ciphers ADD COLUMN organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE',
   'CREATE INDEX IF NOT EXISTS idx_ciphers_user_updated ON ciphers(user_id, updated_at)',
   'CREATE INDEX IF NOT EXISTS idx_ciphers_user_archived ON ciphers(user_id, archived_at)',
   'CREATE INDEX IF NOT EXISTS idx_ciphers_user_deleted ON ciphers(user_id, deleted_at)',
@@ -171,6 +172,44 @@ const SCHEMA_STATEMENTS: readonly string[] = [
 
   'CREATE TABLE IF NOT EXISTS used_attachment_download_tokens (' +
   'jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
+
+  // Organizations / roles (migrations/0002_organizations.sql)
+  'CREATE TABLE IF NOT EXISTS organizations (' +
+  'id TEXT PRIMARY KEY, name TEXT NOT NULL, billing_email TEXT, public_key TEXT, private_key TEXT, ' +
+  'created_at TEXT NOT NULL, updated_at TEXT NOT NULL)',
+
+  'CREATE TABLE IF NOT EXISTS organization_users (' +
+  'id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, user_id TEXT, email TEXT NOT NULL, ' +
+  'type INTEGER NOT NULL DEFAULT 2, status INTEGER NOT NULL DEFAULT 0, key TEXT, ' +
+  'access_all INTEGER NOT NULL DEFAULT 0, permissions TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, ' +
+  'UNIQUE (organization_id, email), ' +
+  'FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE, ' +
+  'FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)',
+  'CREATE INDEX IF NOT EXISTS idx_organization_users_org ON organization_users(organization_id)',
+  'CREATE INDEX IF NOT EXISTS idx_organization_users_user ON organization_users(user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_organization_users_email ON organization_users(email)',
+
+  'CREATE TABLE IF NOT EXISTS collections (' +
+  'id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, name TEXT NOT NULL, external_id TEXT, ' +
+  'created_at TEXT NOT NULL, updated_at TEXT NOT NULL, ' +
+  'FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE)',
+  'CREATE INDEX IF NOT EXISTS idx_collections_org ON collections(organization_id)',
+
+  'CREATE TABLE IF NOT EXISTS collection_users (' +
+  'collection_id TEXT NOT NULL, organization_user_id TEXT NOT NULL, ' +
+  'read_only INTEGER NOT NULL DEFAULT 0, hide_passwords INTEGER NOT NULL DEFAULT 0, manage INTEGER NOT NULL DEFAULT 0, ' +
+  'PRIMARY KEY (collection_id, organization_user_id), ' +
+  'FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE, ' +
+  'FOREIGN KEY (organization_user_id) REFERENCES organization_users(id) ON DELETE CASCADE)',
+  'CREATE INDEX IF NOT EXISTS idx_collection_users_org_user ON collection_users(organization_user_id)',
+
+  'CREATE TABLE IF NOT EXISTS collection_ciphers (' +
+  'collection_id TEXT NOT NULL, cipher_id TEXT NOT NULL, ' +
+  'PRIMARY KEY (collection_id, cipher_id), ' +
+  'FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE, ' +
+  'FOREIGN KEY (cipher_id) REFERENCES ciphers(id) ON DELETE CASCADE)',
+  'CREATE INDEX IF NOT EXISTS idx_collection_ciphers_cipher ON collection_ciphers(cipher_id)',
+  'CREATE INDEX IF NOT EXISTS idx_ciphers_org_updated ON ciphers(organization_id, updated_at)',
 ];
 
 async function executeSchemaStatement(db: D1Database, statement: string): Promise<void> {

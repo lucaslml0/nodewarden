@@ -1,4 +1,4 @@
-import { User, Cipher, Folder, Attachment, Device, Invite, AuditLog, Send, TrustedDeviceTokenSummary, RefreshTokenRecord, CustomEquivalentDomain, AccountPasskeyChallenge, AccountPasskeyChallengeScope, AccountPasskeyCredential, AuthRequestRecord } from '../types';
+import { User, Cipher, Folder, Attachment, Device, Invite, AuditLog, Send, TrustedDeviceTokenSummary, RefreshTokenRecord, CustomEquivalentDomain, AccountPasskeyChallenge, AccountPasskeyChallengeScope, AccountPasskeyCredential, AuthRequestRecord, Collection, CollectionUserAccess, Organization, OrganizationUser } from '../types';
 import { LIMITS } from '../config/limits';
 import { ensurePushInstallationCredentials } from './push-relay';
 import { ensureStorageSchema } from './storage-schema';
@@ -62,6 +62,7 @@ import {
   saveCipher as saveStoredCipher,
   updateCipherIfUnchanged as updateStoredCipherIfUnchanged,
   deleteCipher as deleteStoredCipher,
+  deleteCipherById as deleteStoredCipherById,
 } from './storage-cipher-repo';
 import {
   addAttachmentToCipher as attachStoredAttachmentToCipher,
@@ -134,6 +135,37 @@ import {
   updateAuthRequestResponse as updateStoredAuthRequestResponse,
 } from './storage-auth-request-repo';
 import {
+  createCollection as createStoredCollection,
+  createOrganization as createStoredOrganization,
+  createOrganizationUser as createStoredOrganizationUser,
+  deleteCollection as deleteStoredCollection,
+  deleteOrganizationCiphers as deleteStoredOrganizationCiphers,
+  deleteOrganizationRow as deleteStoredOrganizationRow,
+  deleteOrganizationUser as deleteStoredOrganizationUser,
+  getCipherCollectionIds as listStoredCipherCollectionIds,
+  getCipherCollectionIdsMap as listStoredCipherCollectionIdsMap,
+  getCollection as findStoredCollection,
+  getMembership as findStoredMembership,
+  getMembershipByEmail as findStoredMembershipByEmail,
+  getOrganization as findStoredOrganization,
+  getOrganizationUserById as findStoredOrganizationUserById,
+  listCollectionAccessForCollection as listStoredCollectionAccessForCollection,
+  listCollectionAccessForMember as listStoredCollectionAccessForMember,
+  listCollections as listStoredCollections,
+  listConfirmedMemberUserIds as listStoredConfirmedMemberUserIds,
+  listMembershipsForUser as listStoredMembershipsForUser,
+  listOrganizationCipherIds as listStoredOrganizationCipherIds,
+  listOrganizationUsers as listStoredOrganizationUsers,
+  replaceCollectionMemberAccess as replaceStoredCollectionMemberAccess,
+  replaceMemberCollectionAccess as replaceStoredMemberCollectionAccess,
+  saveCollection as saveStoredCollection,
+  saveOrganizationUser as saveStoredOrganizationUser,
+  setCipherCollections as setStoredCipherCollections,
+  setCollectionAccess as setStoredCollectionAccess,
+  updateOrganization as updateStoredOrganization,
+} from './storage-organization-repo';
+import { listAccessibleCollections as computeAccessibleCollections } from './organization-access';
+import {
   ensureUsedAttachmentDownloadTokenTable as ensureStoredAttachmentTokenTable,
   consumeAttachmentDownloadToken as consumeStoredAttachmentDownloadToken,
 } from './storage-attachment-token-repo';
@@ -167,8 +199,8 @@ const STORAGE_SCHEMA_VERSION_KEY = 'schema.version';
 // Bump this whenever src/services/storage-schema.ts or migrations/0001_init.sql
 // changes. Existing D1 installs only rerun ensureStorageSchema() when this value
 // differs from config.schema.version.
-const STORAGE_SCHEMA_VERSION = '2026-11-04-user-key-id';
-const REQUIRED_SCHEMA_TABLES = ['webauthn_credentials', 'webauthn_challenges', 'auth_requests', 'totp_login_replays'] as const;
+const STORAGE_SCHEMA_VERSION = '2026-12-14-organizations';
+const REQUIRED_SCHEMA_TABLES = ['webauthn_credentials', 'webauthn_challenges', 'auth_requests', 'totp_login_replays', 'organizations', 'organization_users', 'collections', 'collection_users', 'collection_ciphers'] as const;
 
 // D1-backed storage.
 // Contract:
@@ -508,6 +540,136 @@ export class StorageService {
 
   async deleteCipher(id: string, userId: string): Promise<void> {
     await deleteStoredCipher(this.db, id, userId);
+  }
+
+  /** Hard delete without creator scope; caller must have checked cipher access. */
+  async deleteCipherById(id: string): Promise<void> {
+    await deleteStoredCipherById(this.db, id);
+  }
+
+  // --- Organizations / roles ---
+
+  async createOrganization(org: Organization): Promise<void> {
+    await createStoredOrganization(this.db, org);
+  }
+
+  async getOrganization(id: string): Promise<Organization | null> {
+    return findStoredOrganization(this.db, id);
+  }
+
+  async updateOrganization(org: Organization): Promise<void> {
+    await updateStoredOrganization(this.db, org);
+  }
+
+  async deleteOrganizationRow(id: string): Promise<void> {
+    await deleteStoredOrganizationRow(this.db, id);
+  }
+
+  async createOrganizationUser(member: OrganizationUser): Promise<void> {
+    await createStoredOrganizationUser(this.db, member);
+  }
+
+  async saveOrganizationUser(member: OrganizationUser): Promise<void> {
+    await saveStoredOrganizationUser(this.db, member);
+  }
+
+  async deleteOrganizationUser(organizationId: string, id: string): Promise<void> {
+    await deleteStoredOrganizationUser(this.db, organizationId, id);
+  }
+
+  async getOrganizationUserById(organizationId: string, id: string) {
+    return findStoredOrganizationUserById(this.db, organizationId, id);
+  }
+
+  async getMembership(organizationId: string, userId: string) {
+    return findStoredMembership(this.db, organizationId, userId);
+  }
+
+  async getMembershipByEmail(organizationId: string, email: string) {
+    return findStoredMembershipByEmail(this.db, organizationId, email);
+  }
+
+  async listOrganizationUsers(organizationId: string) {
+    return listStoredOrganizationUsers(this.db, organizationId);
+  }
+
+  async listMembershipsForUser(userId: string, email: string) {
+    return listStoredMembershipsForUser(this.db, userId, email);
+  }
+
+  async listConfirmedMemberUserIds(organizationId: string): Promise<string[]> {
+    return listStoredConfirmedMemberUserIds(this.db, organizationId);
+  }
+
+  async createCollection(collection: Collection): Promise<void> {
+    await createStoredCollection(this.db, collection);
+  }
+
+  async saveCollection(collection: Collection): Promise<void> {
+    await saveStoredCollection(this.db, collection);
+  }
+
+  async deleteCollection(organizationId: string, id: string): Promise<void> {
+    await deleteStoredCollection(this.db, organizationId, id);
+  }
+
+  async getCollection(organizationId: string, id: string): Promise<Collection | null> {
+    return findStoredCollection(this.db, organizationId, id);
+  }
+
+  async listCollections(organizationId: string): Promise<Collection[]> {
+    return listStoredCollections(this.db, organizationId);
+  }
+
+  async listCollectionAccessForMember(organizationUserId: string): Promise<CollectionUserAccess[]> {
+    return listStoredCollectionAccessForMember(this.db, organizationUserId);
+  }
+
+  async listCollectionAccessForCollection(collectionId: string): Promise<CollectionUserAccess[]> {
+    return listStoredCollectionAccessForCollection(this.db, collectionId);
+  }
+
+  async setCollectionAccess(access: CollectionUserAccess): Promise<void> {
+    await setStoredCollectionAccess(this.db, access);
+  }
+
+  async replaceMemberCollectionAccess(organizationUserId: string, accesses: CollectionUserAccess[]): Promise<void> {
+    await replaceStoredMemberCollectionAccess(this.db, organizationUserId, accesses);
+  }
+
+  async replaceCollectionMemberAccess(collectionId: string, accesses: CollectionUserAccess[]): Promise<void> {
+    await replaceStoredCollectionMemberAccess(this.db, collectionId, accesses);
+  }
+
+  async listAccessibleCollections(member: OrganizationUser) {
+    return computeAccessibleCollections(this.db, member as never);
+  }
+
+  async getCipherCollectionIds(cipherId: string): Promise<string[]> {
+    return listStoredCipherCollectionIds(this.db, cipherId);
+  }
+
+  async getCipherCollectionIdsMap(cipherIds: string[]): Promise<Map<string, string[]>> {
+    return listStoredCipherCollectionIdsMap(this.db, cipherIds);
+  }
+
+  async setCipherCollections(cipherId: string, collectionIds: string[]): Promise<void> {
+    await setStoredCipherCollections(this.db, cipherId, collectionIds);
+  }
+
+  async listOrganizationCipherIds(organizationId: string): Promise<string[]> {
+    return listStoredOrganizationCipherIds(this.db, organizationId);
+  }
+
+  async deleteOrganizationCiphers(organizationId: string): Promise<void> {
+    await deleteStoredOrganizationCiphers(this.db, organizationId);
+  }
+
+  /** Bump sync revision for several users (organization-wide changes). */
+  async bumpRevisions(userIds: string[]): Promise<void> {
+    for (const userId of Array.from(new Set(userIds.filter(Boolean)))) {
+      await this.updateRevisionDate(userId);
+    }
   }
 
   async bulkSoftDeleteCiphers(ids: string[], userId: string): Promise<string | null> {

@@ -105,6 +105,9 @@ export interface AdminBackupImportCounts {
   userRevisions: number;
   webauthnCredentials?: number;
   folders: number;
+  organizations?: number;
+  organizationUsers?: number;
+  collections?: number;
   ciphers: number;
   attachments: number;
   attachmentFiles: number;

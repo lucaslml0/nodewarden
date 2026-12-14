@@ -28,6 +28,7 @@ import { parsePagination, encodeContinuationToken } from '../utils/pagination';
 import { readActingDeviceIdentifier } from '../utils/device';
 import { auditRequestMetadata, writeAuditEvent } from '../services/audit-events';
 import { readNullableFullUpdateField } from './cipher-full-update';
+import { getCipherAccess, validateCipherCollections, type CipherAccess } from '../services/organization-access';
 
 // CONTRACT:
 // Cipher JSON is the highest-risk Bitwarden compatibility surface. Preserve
@@ -37,6 +38,8 @@ import { readNullableFullUpdateField } from './cipher-full-update';
 export interface CipherResponseOptions {
   preserveRepairableUris?: boolean;
   validFolderIds?: ReadonlySet<string>;
+  /** Effective organization access for the actor; overrides client flags. */
+  access?: CipherAccess;
 }
 
 export function shouldPreserveRepairableCipherUris(request: Request): boolean {
@@ -854,17 +857,19 @@ export function cipherToResponse(
     // Server-computed / enforced fields (always override)
     folderId: normalizeResponseFolderId(cipher.folderId, options.validFolderIds),
     type: responseType,
-    organizationId: normalizeOptionalId((passthrough as any).organizationId ?? null),
+    organizationId: normalizeOptionalId(cipher.organizationId ?? null),
     organizationUseTotp: !!((passthrough as any).organizationUseTotp ?? false),
     creationDate: createdAt,
     revisionDate: updatedAt,
     deletedDate: deletedAt,
     archivedDate: archivedAt ?? null,
-    edit: readBooleanOrFallback((passthrough as any).edit, true),
-    viewPassword: readBooleanOrFallback((passthrough as any).viewPassword, true),
-    permissions: responsePermissions,
+    edit: options.access ? options.access.canEdit : readBooleanOrFallback((passthrough as any).edit, true),
+    viewPassword: options.access ? options.access.viewPassword : readBooleanOrFallback((passthrough as any).viewPassword, true),
+    permissions: options.access
+      ? { delete: options.access.canDelete, restore: options.access.canDelete }
+      : responsePermissions,
     object: 'cipherDetails',
-    collectionIds: Array.isArray((passthrough as any).collectionIds) ? (passthrough as any).collectionIds : [],
+    collectionIds: options.access?.collectionIds ?? cipher.collectionIds ?? [],
     attachments: formatAttachments(responseAttachments),
     name: isValidEncString(cipher.name) ? cipher.name.trim() : cipher.name,
     notes: optionalEncString(cipher.notes),
@@ -933,23 +938,70 @@ export async function handleGetCiphers(request: Request, env: Env, userId: strin
 // GET /api/ciphers/:id
 export async function handleGetCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
-
-  const attachments = await storage.getAttachmentsByCipher(cipher.id);
-  const responseOptions = cipherResponseOptionsForRequest(request);
-  return jsonResponse(
-    cipherToResponse(cipher, attachments, responseOptions)
-  );
+  const attachments = await storage.getAttachmentsByCipher(loaded.cipher.id);
+  return jsonResponse(cipherResponseFor(request, loaded.cipher, attachments, loaded.access));
 }
 
 async function verifyFolderOwnership(storage: StorageService, folderId: string | null | undefined, userId: string): Promise<boolean> {
   if (!folderId) return true;
   const folder = await storage.getFolderForUser(folderId, userId);
   return !!folder;
+}
+
+/** Load a cipher (personal or organization) with the actor's effective access. */
+async function loadCipherWithAccess(
+  env: Env,
+  storage: StorageService,
+  id: string,
+  userId: string
+): Promise<{ cipher: Cipher; access: CipherAccess } | null> {
+  const cipher = await storage.getCipher(id);
+  if (!cipher) return null;
+  if (cipher.organizationId) {
+    cipher.collectionIds = await storage.getCipherCollectionIds(cipher.id);
+  }
+  const access = await getCipherAccess(env.DB, cipher, userId);
+  cipher.collectionIds = access.collectionIds;
+  return { cipher, access };
+}
+
+function cipherResponseFor(
+  request: Request,
+  cipher: Cipher,
+  attachments: Attachment[],
+  access: CipherAccess
+): CipherResponse {
+  return cipherToResponse(cipher, attachments, {
+    ...cipherResponseOptionsForRequest(request),
+    access,
+  });
+}
+
+async function bumpCipherRevisions(
+  request: Request,
+  env: Env,
+  storage: StorageService,
+  cipher: Cipher,
+  actorUserId: string
+): Promise<string> {
+  const revisionDate = await storage.updateRevisionDate(actorUserId);
+  notifyVaultSyncForRequest(request, env, actorUserId, revisionDate);
+  if (cipher.organizationId) {
+    const memberIds = await storage.listConfirmedMemberUserIds(cipher.organizationId);
+    await storage.bumpRevisions(memberIds.filter((id) => id !== actorUserId));
+  }
+  return revisionDate;
+}
+
+function readCollectionIds(body: any, cipherData: any): string[] | null {
+  const raw = cipherData?.collectionIds ?? cipherData?.CollectionIds ?? body?.collectionIds ?? body?.CollectionIds;
+  if (raw === undefined) return null;
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.map((id: unknown) => String(id || '').trim()).filter(Boolean)));
 }
 
 // POST /api/ciphers
@@ -1021,26 +1073,50 @@ export async function handleCreateCipher(request: Request, env: Env, userId: str
     if (!folderOk) return errorResponse('Folder not found', 404);
   }
 
-  await storage.saveCipher(cipher);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
-  notifyCipherCreateForRequest(request, env, cipher, revisionDate);
-  const responseOptions = cipherResponseOptionsForRequest(request);
-
-  return jsonResponse(
-    cipherToResponse(cipher, [], responseOptions),
-    200
+  // Organization cipher: membership + collection write access are enforced
+  // server-side; organizationId/collectionIds from the client are only a
+  // request, never trusted as stored state.
+  const requestedOrganizationId = normalizeOptionalId(
+    cipherData.organizationId ?? cipherData.OrganizationId ?? body.organizationId ?? null
   );
+  const requestedCollectionIds = readCollectionIds(body, cipherData) || [];
+  cipher.organizationId = null;
+  cipher.collectionIds = [];
+  if (requestedOrganizationId) {
+    const member = await storage.getMembership(requestedOrganizationId, userId);
+    if (!member || member.status !== 2) {
+      return errorResponse('Organization not found', 404);
+    }
+    const collectionError = await validateCipherCollections(env.DB, member, requestedCollectionIds);
+    if (collectionError) return errorResponse(collectionError, 403);
+    cipher.organizationId = requestedOrganizationId;
+    cipher.collectionIds = requestedCollectionIds;
+  } else if (requestedCollectionIds.length) {
+    return errorResponse('collectionIds require an organizationId', 400);
+  }
+
+  await storage.saveCipher(cipher);
+  if (cipher.organizationId) {
+    await storage.setCipherCollections(cipher.id, cipher.collectionIds);
+  }
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
+  notifyCipherCreateForRequest(request, env, cipher, revisionDate);
+  const access = await getCipherAccess(env.DB, cipher, userId);
+
+  return jsonResponse(cipherResponseFor(request, cipher, [], access), 200);
 }
 
 // PUT /api/ciphers/:id
 export async function handleUpdateCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const existingCipher = await storage.getCipherForUser(id, userId);
-
-  if (!existingCipher || existingCipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  if (!loaded.access.canEdit) {
+    return errorResponse('Forbidden', 403);
+  }
+  const existingCipher = loaded.cipher;
 
   let body: any;
   try {
@@ -1092,6 +1168,8 @@ export async function handleUpdateCipher(request: Request, env: Env, userId: str
     // Server-controlled fields (never from client)
     id: existingCipher.id,
     userId: existingCipher.userId,
+    organizationId: existingCipher.organizationId ?? null,
+    collectionIds: existingCipher.collectionIds ?? [],
     type: nextType,
     favorite: cipherData.favorite ?? existingCipher.favorite,
     reprompt: cipherData.reprompt ?? existingCipher.reprompt,
@@ -1120,7 +1198,10 @@ export async function handleUpdateCipher(request: Request, env: Env, userId: str
 
   // Nullable fields use replacement semantics on this full-update endpoint.
   // Some clients omit cleared values, so merge fallback must not resurrect them.
-  cipher.folderId = normalizeOptionalId(readNullableFullUpdateField<string>(cipherData, ['folderId', 'FolderId']));
+  cipher.folderId = userId === existingCipher.userId
+    ? normalizeOptionalId(readNullableFullUpdateField<string>(cipherData, ['folderId', 'FolderId']))
+    : existingCipher.folderId;
+  if (userId !== existingCipher.userId) cipher.favorite = existingCipher.favorite;
   cipher.notes = readNullableFullUpdateField<string>(cipherData, ['notes', 'Notes']);
   cipher.fields = readNullableFullUpdateField<Cipher['fields']>(cipherData, ['fields', 'Fields']);
   normalizeCipherForStorage(cipher);
@@ -1128,9 +1209,20 @@ export async function handleUpdateCipher(request: Request, env: Env, userId: str
   if (compatibilityError) return errorResponse(compatibilityError, 400);
 
   // Prevent referencing a folder owned by another user.
-  if (cipher.folderId) {
+  if (cipher.folderId && cipher.folderId !== existingCipher.folderId) {
     const folderOk = await verifyFolderOwnership(storage, cipher.folderId, userId);
     if (!folderOk) return errorResponse('Folder not found', 404);
+  }
+
+  // Collection reassignment via full update must stay within writable
+  // collections; organizationId itself never changes here (see /share).
+  const requestedCollectionIds = readCollectionIds(body, cipherData);
+  if (cipher.organizationId && requestedCollectionIds) {
+    const member = loaded.access.member;
+    if (!member) return errorResponse('Forbidden', 403);
+    const collectionError = await validateCipherCollections(env.DB, member, requestedCollectionIds);
+    if (collectionError) return errorResponse(collectionError, 403);
+    cipher.collectionIds = requestedCollectionIds;
   }
 
   if (!(await storage.updateCipherIfUnchanged(cipher, existingCipher.updatedAt))) {
@@ -1138,33 +1230,35 @@ export async function handleUpdateCipher(request: Request, env: Env, userId: str
   }
   // Rejected updates must not modify attachment metadata either.
   await syncIncomingAttachmentMetadata(storage, cipher.id, cipherData);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
+  if (cipher.organizationId && requestedCollectionIds) {
+    await storage.setCipherCollections(cipher.id, cipher.collectionIds || []);
+  }
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
   notifyCipherUpdateForRequest(request, env, cipher, revisionDate);
   const attachments = await storage.getAttachmentsByCipher(cipher.id);
-  const responseOptions = cipherResponseOptionsForRequest(request);
+  const access = await getCipherAccess(env.DB, cipher, userId);
 
-  return jsonResponse(
-    cipherToResponse(cipher, attachments, responseOptions)
-  );
+  return jsonResponse(cipherResponseFor(request, cipher, attachments, access));
 }
 
 // DELETE /api/ciphers/:id
 export async function handleDeleteCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  if (!loaded.access.canDelete) {
+    return errorResponse('Forbidden', 403);
+  }
+  const cipher = loaded.cipher;
 
   // Soft delete
   cipher.deletedAt = new Date().toISOString();
   cipher.updatedAt = cipher.deletedAt;
   syncCipherComputedAliases(cipher);
   await storage.saveCipher(cipher);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
   notifyCipherDeleteForRequest(request, env, cipher, revisionDate);
   await writeCipherAudit(storage, request, userId, 'cipher.delete.soft', {
     id: cipher.id,
@@ -1172,9 +1266,7 @@ export async function handleDeleteCipher(request: Request, env: Env, userId: str
     folderId: cipher.folderId ?? null,
   });
 
-  return jsonResponse(
-    cipherToResponse(cipher, [], cipherResponseOptionsForRequest(request))
-  );
+  return jsonResponse(cipherResponseFor(request, cipher, [], loaded.access));
 }
 
 // DELETE /api/ciphers/:id (compat mode)
@@ -1184,17 +1276,19 @@ export async function handleDeleteCipher(request: Request, env: Env, userId: str
 // - If item is already soft-deleted -> hard delete.
 export async function handleDeleteCipherCompat(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  if (!loaded.access.canDelete) {
+    return errorResponse('Forbidden', 403);
+  }
+  const cipher = loaded.cipher;
 
   if (cipher.deletedAt) {
     await deleteAllAttachmentsForCipher(env, id);
-    await storage.deleteCipher(id, userId);
-    const revisionDate = await storage.updateRevisionDate(userId);
-    notifyVaultSyncForRequest(request, env, userId, revisionDate);
+    await storage.deleteCipherById(id);
+    const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
     notifyCipherDeleteForRequest(request, env, cipher, revisionDate);
     await writeCipherAudit(storage, request, userId, 'cipher.delete.permanent', {
       id,
@@ -1211,18 +1305,20 @@ export async function handleDeleteCipherCompat(request: Request, env: Env, userI
 // DELETE /api/ciphers/:id (permanent)
 export async function handlePermanentDeleteCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  if (!loaded.access.canDelete) {
+    return errorResponse('Forbidden', 403);
+  }
+  const cipher = loaded.cipher;
 
   // Delete all attachments first
   await deleteAllAttachmentsForCipher(env, id);
 
-  await storage.deleteCipher(id, userId);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
+  await storage.deleteCipherById(id);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
   notifyCipherDeleteForRequest(request, env, cipher, revisionDate);
   await writeCipherAudit(storage, request, userId, 'cipher.delete.permanent', {
     id,
@@ -1236,33 +1332,33 @@ export async function handlePermanentDeleteCipher(request: Request, env: Env, us
 // PUT /api/ciphers/:id/restore
 export async function handleRestoreCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  if (!loaded.access.canDelete) {
+    return errorResponse('Forbidden', 403);
+  }
+  const cipher = loaded.cipher;
 
   cipher.deletedAt = null;
   cipher.updatedAt = new Date().toISOString();
   syncCipherComputedAliases(cipher);
   await storage.saveCipher(cipher);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
   notifyCipherUpdateForRequest(request, env, cipher, revisionDate);
 
-  return jsonResponse(
-    cipherToResponse(cipher, [], cipherResponseOptionsForRequest(request))
-  );
+  return jsonResponse(cipherResponseFor(request, cipher, [], loaded.access));
 }
 
 // PUT /api/ciphers/:id/partial - Update only favorite/folderId
 export async function handlePartialUpdateCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  const cipher = loaded.cipher;
 
   let body: { folderId?: string | null; favorite?: boolean };
   try {
@@ -1271,28 +1367,151 @@ export async function handlePartialUpdateCipher(request: Request, env: Env, user
     return errorResponse('Invalid JSON', 400);
   }
 
-  if (body.folderId !== undefined) {
-    const folderId = normalizeOptionalId(body.folderId);
-    if (folderId) {
-      const folderOk = await verifyFolderOwnership(storage, folderId, userId);
-      if (!folderOk) return errorResponse('Folder not found', 404);
+  // folderId/favorite are creator-scoped in v1 (design §1 known tradeoff);
+  // other organization members can view but not move the creator's copy.
+  if (userId === cipher.userId) {
+    if (body.folderId !== undefined) {
+      const folderId = normalizeOptionalId(body.folderId);
+      if (folderId) {
+        const folderOk = await verifyFolderOwnership(storage, folderId, userId);
+        if (!folderOk) return errorResponse('Folder not found', 404);
+      }
+      cipher.folderId = folderId;
     }
-    cipher.folderId = folderId;
-  }
-  if (body.favorite !== undefined) {
-    cipher.favorite = body.favorite;
+    if (body.favorite !== undefined) {
+      cipher.favorite = body.favorite;
+    }
   }
   cipher.updatedAt = new Date().toISOString();
   syncCipherComputedAliases(cipher);
 
   await storage.saveCipher(cipher);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
   notifyCipherUpdateForRequest(request, env, cipher, revisionDate);
 
-  return jsonResponse(
-    cipherToResponse(cipher, [], cipherResponseOptionsForRequest(request))
+  return jsonResponse(cipherResponseFor(request, cipher, [], loaded.access));
+}
+
+// PUT/POST /api/ciphers/:id/share - Move a personal cipher into an organization.
+// Body: { collectionIds, cipher: { organizationId, ...re-encrypted fields } }
+export async function handleShareCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
+  const storage = new StorageService(env.DB);
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
+    return errorResponse('Cipher not found', 404);
+  }
+  const existingCipher = loaded.cipher;
+  if (existingCipher.organizationId) {
+    return errorResponse('Cipher already belongs to an organization', 400);
+  }
+  if (existingCipher.userId !== userId) {
+    return errorResponse('Forbidden', 403);
+  }
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON', 400);
+  }
+  const cipherData = body.Cipher || body.cipher || body;
+  const organizationId = normalizeOptionalId(
+    cipherData.organizationId ?? cipherData.OrganizationId ?? body.organizationId ?? null
   );
+  if (!organizationId) return errorResponse('organizationId is required', 400);
+  const collectionIds = readCollectionIds(body, cipherData) || [];
+
+  const member = await storage.getMembership(organizationId, userId);
+  if (!member || member.status !== 2) {
+    return errorResponse('Organization not found', 404);
+  }
+  const collectionError = await validateCipherCollections(env.DB, member, collectionIds);
+  if (collectionError) return errorResponse(collectionError, 403);
+
+  const {
+    collectionIds: _collectionIds,
+    CollectionIds: _CollectionIds,
+    organizationId: _organizationId,
+    OrganizationId: _OrganizationId,
+    ...reencrypted
+  } = cipherData;
+  const cipher: Cipher = {
+    ...existingCipher,
+    ...reencrypted,
+    id: existingCipher.id,
+    userId: existingCipher.userId,
+    organizationId,
+    collectionIds,
+    type: Number(cipherData.type) || existingCipher.type,
+    folderId: null,
+    favorite: existingCipher.favorite,
+    createdAt: existingCipher.createdAt,
+    updatedAt: new Date(Math.max(Date.now(), Date.parse(existingCipher.updatedAt) + 1)).toISOString(),
+    archivedAt: existingCipher.archivedAt ?? null,
+    deletedAt: existingCipher.deletedAt,
+  };
+  const incomingKey = readCipherProp<string | null>(cipherData, ['key', 'Key']);
+  if (incomingKey.present) {
+    if (!shouldAcceptCipherKey(incomingKey.value)) {
+      return errorResponse('Cipher key encryption is not supported by this server. Resync the client and try again.', 400);
+    }
+    cipher.key = normalizeCipherKeyForStorage(incomingKey.value);
+  }
+  normalizeCipherForStorage(cipher);
+  const compatibilityError = validateCipherEncryptedFieldsForCompatibility(cipher);
+  if (compatibilityError) return errorResponse(compatibilityError, 400);
+
+  await storage.saveCipher(cipher);
+  await storage.setCipherCollections(cipher.id, collectionIds);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
+  notifyCipherUpdateForRequest(request, env, cipher, revisionDate);
+  await writeCipherAudit(storage, request, userId, 'cipher.share', {
+    id: cipher.id,
+    type: cipher.type,
+    count: collectionIds.length,
+  });
+  const attachments = await storage.getAttachmentsByCipher(cipher.id);
+  const access = await getCipherAccess(env.DB, cipher, userId);
+  return jsonResponse(cipherResponseFor(request, cipher, attachments, access));
+}
+
+// PUT /api/ciphers/:id/collections - Replace collection assignment.
+export async function handleUpdateCipherCollections(request: Request, env: Env, userId: string, id: string): Promise<Response> {
+  const storage = new StorageService(env.DB);
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
+    return errorResponse('Cipher not found', 404);
+  }
+  if (!loaded.access.canEdit) {
+    return errorResponse('Forbidden', 403);
+  }
+  const cipher = loaded.cipher;
+  if (!cipher.organizationId || !loaded.access.member) {
+    return errorResponse('Cipher does not belong to an organization', 400);
+  }
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('Invalid JSON', 400);
+  }
+  const collectionIds = Array.isArray(body)
+    ? Array.from(new Set(body.map((value: unknown) => String(value || '').trim()).filter(Boolean)))
+    : readCollectionIds(body, body) || [];
+  const collectionError = await validateCipherCollections(env.DB, loaded.access.member, collectionIds);
+  if (collectionError) return errorResponse(collectionError, 403);
+
+  cipher.collectionIds = collectionIds;
+  cipher.updatedAt = new Date(Math.max(Date.now(), Date.parse(cipher.updatedAt) + 1)).toISOString();
+  syncCipherComputedAliases(cipher);
+  await storage.saveCipher(cipher);
+  await storage.setCipherCollections(cipher.id, collectionIds);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
+  notifyCipherUpdateForRequest(request, env, cipher, revisionDate);
+  const attachments = await storage.getAttachmentsByCipher(cipher.id);
+  const access = await getCipherAccess(env.DB, cipher, userId);
+  return jsonResponse(cipherResponseFor(request, cipher, attachments, access));
 }
 
 // POST/PUT /api/ciphers/move - Bulk move to folder
@@ -1350,11 +1569,14 @@ function parseCipherIdList(body: { ids?: unknown }): string[] | null {
 // PUT/POST /api/ciphers/:id/archive
 export async function handleArchiveCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  if (!loaded.access.canEdit) {
+    return errorResponse('Forbidden', 403);
+  }
+  const cipher = loaded.cipher;
   if (cipher.deletedAt) {
     return errorResponse('Cannot archive a deleted cipher', 400);
   }
@@ -1363,36 +1585,34 @@ export async function handleArchiveCipher(request: Request, env: Env, userId: st
   cipher.updatedAt = cipher.archivedAt;
   normalizeCipherForStorage(cipher);
   await storage.saveCipher(cipher);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
   notifyCipherUpdateForRequest(request, env, cipher, revisionDate);
 
   const attachments = await storage.getAttachmentsByCipher(cipher.id);
-  return jsonResponse(
-    cipherToResponse(cipher, attachments, cipherResponseOptionsForRequest(request))
-  );
+  return jsonResponse(cipherResponseFor(request, cipher, attachments, loaded.access));
 }
 
 // PUT/POST /api/ciphers/:id/unarchive
 export async function handleUnarchiveCipher(request: Request, env: Env, userId: string, id: string): Promise<Response> {
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(id, userId);
-
-  if (!cipher || cipher.userId !== userId) {
+  const loaded = await loadCipherWithAccess(env, storage, id, userId);
+  if (!loaded || !loaded.access.canView) {
     return errorResponse('Cipher not found', 404);
   }
+  if (!loaded.access.canEdit) {
+    return errorResponse('Forbidden', 403);
+  }
+  const cipher = loaded.cipher;
 
   cipher.archivedAt = null;
   cipher.updatedAt = new Date().toISOString();
   normalizeCipherForStorage(cipher);
   await storage.saveCipher(cipher);
-  const revisionDate = await storage.updateRevisionDate(userId);
-  notifyVaultSyncForRequest(request, env, userId, revisionDate);
+  const revisionDate = await bumpCipherRevisions(request, env, storage, cipher, userId);
+  notifyCipherUpdateForRequest(request, env, cipher, revisionDate);
 
   const attachments = await storage.getAttachmentsByCipher(cipher.id);
-  return jsonResponse(
-    cipherToResponse(cipher, attachments, cipherResponseOptionsForRequest(request))
-  );
+  return jsonResponse(cipherResponseFor(request, cipher, attachments, loaded.access));
 }
 
 // PUT/POST /api/ciphers/archive

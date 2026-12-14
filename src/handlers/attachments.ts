@@ -22,6 +22,41 @@ import {
   putBlobObject,
 } from '../services/blob-store';
 import { auditRequestMetadata, writeAuditEvent } from '../services/audit-events';
+import { getCipherAccess, type CipherAccess } from '../services/organization-access';
+
+/** Attachment access follows cipher access (design §4): view to download,
+ *  edit to create/upload/update metadata/delete. */
+async function loadCipherForAttachment(
+  env: Env,
+  storage: StorageService,
+  cipherId: string,
+  userId: string,
+  need: 'view' | 'edit'
+): Promise<{ cipher: Cipher; access: CipherAccess } | Response> {
+  const cipher = await storage.getCipher(cipherId);
+  if (!cipher) return errorResponse('Cipher not found', 404);
+  if (cipher.organizationId) {
+    cipher.collectionIds = await storage.getCipherCollectionIds(cipher.id);
+  }
+  const access = await getCipherAccess(env.DB, cipher, userId);
+  if (!access.canView) return errorResponse('Cipher not found', 404);
+  if (need === 'edit' && !access.canEdit) return errorResponse('Forbidden', 403);
+  cipher.collectionIds = access.collectionIds;
+  return { cipher, access };
+}
+
+async function bumpAttachmentRevisions(
+  env: Env,
+  storage: StorageService,
+  cipher: Cipher,
+  actorUserId: string
+): Promise<void> {
+  await storage.bumpRevisions([actorUserId]);
+  if (cipher.organizationId) {
+    const memberIds = await storage.listConfirmedMemberUserIds(cipher.organizationId);
+    await storage.bumpRevisions(memberIds);
+  }
+}
 
 function notifyVaultSyncForRequest(
   request: Request,
@@ -164,11 +199,9 @@ export async function handleCreateAttachment(
 ): Promise<Response> {
   const storage = new StorageService(env.DB);
 
-  // Verify cipher exists and belongs to user
-  const cipher = await storage.getCipherForUser(cipherId, userId);
-  if (!cipher || cipher.userId !== userId) {
-    return errorResponse('Cipher not found', 404);
-  }
+  const loaded = await loadCipherForAttachment(env, storage, cipherId, userId, 'edit');
+  if (loaded instanceof Response) return loaded;
+  const cipher = loaded.cipher;
 
   let body: {
     fileName?: string;
@@ -203,7 +236,7 @@ export async function handleCreateAttachment(
   await storage.saveAttachment(attachment);
 
   // Add attachment to cipher
-  await storage.addAttachmentToCipherForUser(cipherId, attachmentId, userId);
+  await storage.addAttachmentToCipher(cipherId, attachmentId);
 
   // Update cipher revision date
   const revisionInfo = await storage.updateCipherRevisionDate(cipherId);
@@ -213,7 +246,8 @@ export async function handleCreateAttachment(
   }
 
   // Get updated cipher for response
-  const updatedCipher = await storage.getCipherForUser(cipherId, userId);
+  await bumpAttachmentRevisions(env, storage, cipher, userId);
+  const updatedCipher = await storage.getCipher(cipherId);
   const attachments = await storage.getAttachmentsByCipher(cipherId);
   const jwtSecret = getSafeJwtSecret(env);
   if (!jwtSecret) {
@@ -226,7 +260,7 @@ export async function handleCreateAttachment(
     attachmentId: attachmentId,
     url: buildDirectUploadUrl(request, `/api/ciphers/${cipherId}/attachment/${attachmentId}`, uploadToken),
     fileUploadType: 1,
-    cipherResponse: cipherToResponse(updatedCipher!, attachments),
+    cipherResponse: cipherToResponse(updatedCipher!, attachments, { access: loaded.access }),
   });
 }
 
@@ -241,14 +275,11 @@ export async function handleUploadAttachment(
 ): Promise<Response> {
   const storage = new StorageService(env.DB);
 
-  // Verify cipher exists and belongs to user
-  const cipher = await storage.getCipherForUser(cipherId, userId);
-  if (!cipher || cipher.userId !== userId) {
-    return errorResponse('Cipher not found', 404);
-  }
+  const loaded = await loadCipherForAttachment(env, storage, cipherId, userId, 'edit');
+  if (loaded instanceof Response) return loaded;
+  const cipher = loaded.cipher;
 
-  // Verify attachment exists
-  const attachment = await storage.getAttachmentForUser(attachmentId, userId);
+  const attachment = await storage.getAttachment(attachmentId);
   if (!attachment || attachment.cipherId !== cipherId) {
     return errorResponse('Attachment not found', 404);
   }
@@ -281,12 +312,11 @@ export async function handlePublicUploadAttachment(
   }
 
   const storage = new StorageService(env.DB);
-  const cipher = await storage.getCipherForUser(cipherId, claims.userId);
-  if (!cipher || cipher.userId !== claims.userId) {
-    return errorResponse('Cipher not found', 404);
-  }
+  const loaded = await loadCipherForAttachment(env, storage, cipherId, claims.userId, 'edit');
+  if (loaded instanceof Response) return loaded;
+  const cipher = loaded.cipher;
 
-  const attachment = await storage.getAttachmentForUser(attachmentId, claims.userId);
+  const attachment = await storage.getAttachment(attachmentId);
   if (!attachment || attachment.cipherId !== cipherId) {
     return errorResponse('Attachment not found', 404);
   }
@@ -305,14 +335,11 @@ export async function handleGetAttachment(
 ): Promise<Response> {
   const storage = new StorageService(env.DB);
 
-  // Verify cipher exists and belongs to user
-  const cipher = await storage.getCipherForUser(cipherId, userId);
-  if (!cipher || cipher.userId !== userId) {
-    return errorResponse('Cipher not found', 404);
-  }
+  const loaded = await loadCipherForAttachment(env, storage, cipherId, userId, 'edit');
+  if (loaded instanceof Response) return loaded;
+  const cipher = loaded.cipher;
 
-  // Verify attachment exists
-  const attachment = await storage.getAttachmentForUser(attachmentId, userId);
+  const attachment = await storage.getAttachment(attachmentId);
   if (!attachment || attachment.cipherId !== cipherId) {
     return errorResponse('Attachment not found', 404);
   }
@@ -347,12 +374,11 @@ export async function handleUpdateAttachmentMetadata(
 ): Promise<Response> {
   const storage = new StorageService(env.DB);
 
-  const cipher = await storage.getCipherForUser(cipherId, userId);
-  if (!cipher || cipher.userId !== userId) {
-    return errorResponse('Cipher not found', 404);
-  }
+  const loaded = await loadCipherForAttachment(env, storage, cipherId, userId, 'edit');
+  if (loaded instanceof Response) return loaded;
+  const cipher = loaded.cipher;
 
-  const attachment = await storage.getAttachmentForUser(attachmentId, userId);
+  const attachment = await storage.getAttachment(attachmentId);
   if (!attachment || attachment.cipherId !== cipherId) {
     return errorResponse('Attachment not found', 404);
   }
@@ -465,14 +491,11 @@ export async function handleDeleteAttachment(
 ): Promise<Response> {
   const storage = new StorageService(env.DB);
 
-  // Verify cipher exists and belongs to user
-  const cipher = await storage.getCipherForUser(cipherId, userId);
-  if (!cipher || cipher.userId !== userId) {
-    return errorResponse('Cipher not found', 404);
-  }
+  const loaded = await loadCipherForAttachment(env, storage, cipherId, userId, 'edit');
+  if (loaded instanceof Response) return loaded;
+  const cipher = loaded.cipher;
 
-  // Verify attachment exists
-  const attachment = await storage.getAttachmentForUser(attachmentId, userId);
+  const attachment = await storage.getAttachment(attachmentId);
   if (!attachment || attachment.cipherId !== cipherId) {
     return errorResponse('Attachment not found', 404);
   }
@@ -481,7 +504,8 @@ export async function handleDeleteAttachment(
   await deleteBlobObject(env, path);
 
   // Delete attachment metadata
-  await storage.deleteAttachmentForUser(attachmentId, userId);
+  await storage.deleteAttachment(attachmentId);
+  await bumpAttachmentRevisions(env, storage, cipher, userId);
 
   // Update cipher revision date
   const revisionInfo = await storage.updateCipherRevisionDate(cipherId);
@@ -496,9 +520,9 @@ export async function handleDeleteAttachment(
   }
 
   // Get updated cipher for response
-  const updatedCipher = await storage.getCipherForUser(cipherId, userId);
+  const updatedCipher = await storage.getCipher(cipherId);
   const attachments = await storage.getAttachmentsByCipher(cipherId);
-  const cipherResponse = cipherToResponse(updatedCipher!, attachments);
+  const cipherResponse = cipherToResponse(updatedCipher!, attachments, { access: loaded.access });
 
   return jsonResponse({
     cipher: cipherResponse,

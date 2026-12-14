@@ -70,6 +70,11 @@ export interface BackupPayload {
     domain_settings: SqlRow[];
     user_revisions: SqlRow[];
     folders: SqlRow[];
+    organizations?: SqlRow[];
+    organization_users?: SqlRow[];
+    collections?: SqlRow[];
+    collection_users?: SqlRow[];
+    collection_ciphers?: SqlRow[];
     ciphers: SqlRow[];
     attachments: SqlRow[];
     webauthn_credentials?: SqlRow[];
@@ -276,6 +281,11 @@ function normalizeParsedBackupDb(value: unknown): BackupPayload['db'] {
     domain_settings: source.domain_settings as SqlRow[],
     user_revisions: source.user_revisions as SqlRow[],
     folders: source.folders as SqlRow[],
+    organizations: source.organizations as SqlRow[] | undefined,
+    organization_users: source.organization_users as SqlRow[] | undefined,
+    collections: source.collections as SqlRow[] | undefined,
+    collection_users: source.collection_users as SqlRow[] | undefined,
+    collection_ciphers: source.collection_ciphers as SqlRow[] | undefined,
     ciphers: source.ciphers as SqlRow[],
     attachments: source.attachments as SqlRow[],
     webauthn_credentials: source.webauthn_credentials as SqlRow[] | undefined,
@@ -380,6 +390,11 @@ export function validateBackupPayloadContents(
   const revisionRows = ensureRowArray(payload.db.user_revisions, 'user_revisions');
   const domainSettingsRows = ensureRowArray(payload.db.domain_settings || [], 'domain_settings');
   const folderRows = ensureRowArray(payload.db.folders, 'folders');
+  const organizationRows = ensureRowArray(payload.db.organizations || [], 'organizations');
+  const organizationUserRows = ensureRowArray(payload.db.organization_users || [], 'organization_users');
+  const collectionRows = ensureRowArray(payload.db.collections || [], 'collections');
+  const collectionUserRows = ensureRowArray(payload.db.collection_users || [], 'collection_users');
+  const collectionCipherRows = ensureRowArray(payload.db.collection_ciphers || [], 'collection_ciphers');
   const cipherRows = ensureRowArray(payload.db.ciphers, 'ciphers');
   const attachmentRows = ensureRowArray(payload.db.attachments, 'attachments');
   const accountPasskeyRows = ensureRowArray(payload.db.webauthn_credentials || [], 'webauthn_credentials');
@@ -431,17 +446,69 @@ export function validateBackupPayloadContents(
     folderIds.add(id);
   }
 
+  const organizationIds = new Set<string>();
+  for (const row of organizationRows) {
+    const id = String(row.id || '').trim();
+    if (!id || !String(row.name || '').trim()) throw new Error('Backup archive contains an invalid organization row');
+    if (organizationIds.has(id)) throw new Error(`Backup archive contains duplicate organization id: ${id}`);
+    organizationIds.add(id);
+  }
+
+  const organizationUserIds = new Set<string>();
+  for (const row of organizationUserRows) {
+    const id = String(row.id || '').trim();
+    const organizationId = String(row.organization_id || '').trim();
+    const memberUserId = String(row.user_id || '').trim();
+    if (!id || !organizationIds.has(organizationId) || !String(row.email || '').trim()) {
+      throw new Error('Backup archive contains an invalid organization user row');
+    }
+    if (memberUserId && !userIds.has(memberUserId)) {
+      throw new Error('Backup archive contains an organization user for an unknown user');
+    }
+    if (organizationUserIds.has(id)) throw new Error(`Backup archive contains duplicate organization user id: ${id}`);
+    organizationUserIds.add(id);
+  }
+
+  const collectionIds = new Set<string>();
+  for (const row of collectionRows) {
+    const id = String(row.id || '').trim();
+    const organizationId = String(row.organization_id || '').trim();
+    if (!id || !organizationIds.has(organizationId)) throw new Error('Backup archive contains an invalid collection row');
+    if (collectionIds.has(id)) throw new Error(`Backup archive contains duplicate collection id: ${id}`);
+    collectionIds.add(id);
+  }
+
+  for (const row of collectionUserRows) {
+    const collectionId = String(row.collection_id || '').trim();
+    const organizationUserId = String(row.organization_user_id || '').trim();
+    if (!collectionIds.has(collectionId) || !organizationUserIds.has(organizationUserId)) {
+      throw new Error('Backup archive contains an invalid collection user row');
+    }
+  }
+
   const cipherIds = new Set<string>();
   for (const row of cipherRows) {
     const id = String(row.id || '').trim();
     const userId = String(row.user_id || '').trim();
     const folderId = String(row.folder_id || '').trim();
+    const organizationId = String(row.organization_id || '').trim();
     if (!id || !userIds.has(userId)) throw new Error('Backup archive contains an invalid cipher row');
+    if (organizationId && !organizationIds.has(organizationId)) {
+      throw new Error(`Backup archive contains a cipher for an unknown organization: ${organizationId}`);
+    }
     if (folderId && !folderIds.has(folderId)) {
       throw new Error(`Backup archive contains a cipher for an unknown folder: ${folderId}`);
     }
     if (cipherIds.has(id)) throw new Error(`Backup archive contains duplicate cipher id: ${id}`);
     cipherIds.add(id);
+  }
+
+  for (const row of collectionCipherRows) {
+    const collectionId = String(row.collection_id || '').trim();
+    const cipherId = String(row.cipher_id || '').trim();
+    if (!collectionIds.has(collectionId) || !cipherIds.has(cipherId)) {
+      throw new Error('Backup archive contains an invalid collection cipher row');
+    }
   }
 
   for (const row of attachmentRows) {
@@ -491,13 +558,18 @@ export async function buildBackupArchive(
     includeAttachments,
   });
   const encoder = new TextEncoder();
-  const [configRows, userRows, domainSettingsRows, revisionRows, folderRows, cipherRows, attachmentRows, accountPasskeyRows] = await Promise.all([
+  const [configRows, userRows, domainSettingsRows, revisionRows, folderRows, organizationRows, organizationUserRows, collectionRows, collectionUserRows, collectionCipherRows, cipherRows, attachmentRows, accountPasskeyRows] = await Promise.all([
     queryRows(env.DB, 'SELECT key, value FROM config ORDER BY key ASC'),
     queryRows(env.DB, 'SELECT id, email, name, master_password_hint, master_password_hash, key, private_key, public_key, kdf_type, kdf_iterations, kdf_memory, kdf_parallelism, security_stamp, role, status, verify_devices, totp_secret, totp_recovery_code, yubikey_key1, yubikey_key2, yubikey_key3, yubikey_key4, yubikey_key5, yubikey_nfc, created_at, updated_at FROM users ORDER BY created_at ASC'),
     queryRows(env.DB, 'SELECT user_id, equivalent_domains, custom_equivalent_domains, excluded_global_equivalent_domains, updated_at FROM domain_settings ORDER BY user_id ASC'),
     queryRows(env.DB, 'SELECT user_id, revision_date FROM user_revisions ORDER BY user_id ASC'),
     queryRows(env.DB, 'SELECT id, user_id, name, created_at, updated_at FROM folders ORDER BY created_at ASC'),
-    queryRows(env.DB, 'SELECT id, user_id, type, folder_id, name, notes, favorite, data, reprompt, key, created_at, updated_at, archived_at, deleted_at FROM ciphers ORDER BY created_at ASC'),
+    queryRows(env.DB, 'SELECT id, name, billing_email, public_key, private_key, created_at, updated_at FROM organizations ORDER BY created_at ASC'),
+    queryRows(env.DB, 'SELECT id, organization_id, user_id, email, type, status, key, access_all, permissions, created_at, updated_at FROM organization_users ORDER BY created_at ASC'),
+    queryRows(env.DB, 'SELECT id, organization_id, name, external_id, created_at, updated_at FROM collections ORDER BY created_at ASC'),
+    queryRows(env.DB, 'SELECT collection_id, organization_user_id, read_only, hide_passwords, manage FROM collection_users ORDER BY collection_id ASC'),
+    queryRows(env.DB, 'SELECT collection_id, cipher_id FROM collection_ciphers ORDER BY collection_id ASC'),
+    queryRows(env.DB, 'SELECT id, user_id, type, folder_id, name, notes, favorite, data, reprompt, key, created_at, updated_at, archived_at, deleted_at, organization_id FROM ciphers ORDER BY created_at ASC'),
     queryRows(env.DB, 'SELECT id, cipher_id, file_name, size, size_name, key FROM attachments ORDER BY cipher_id ASC, id ASC'),
     queryRows(env.DB, 'SELECT id, user_id, purpose, name, public_key, credential_id, counter, type, aa_guid, transports, encrypted_user_key, encrypted_public_key, encrypted_private_key, supports_prf, created_at, updated_at FROM webauthn_credentials ORDER BY created_at ASC'),
   ]);
@@ -525,6 +597,11 @@ export async function buildBackupArchive(
       domain_settings: domainSettingsRows.length,
       user_revisions: revisionRows.length,
       folders: folderRows.length,
+      organizations: organizationRows.length,
+      organization_users: organizationUserRows.length,
+      collections: collectionRows.length,
+      collection_users: collectionUserRows.length,
+      collection_ciphers: collectionCipherRows.length,
       ciphers: cipherRows.length,
       attachments: exportedAttachmentRows.length,
       webauthn_credentials: accountPasskeyRows.length,
@@ -548,6 +625,11 @@ export async function buildBackupArchive(
       domain_settings: domainSettingsRows,
       user_revisions: revisionRows,
       folders: folderRows,
+      organizations: organizationRows,
+      organization_users: organizationUserRows,
+      collections: collectionRows,
+      collection_users: collectionUserRows,
+      collection_ciphers: collectionCipherRows,
       ciphers: cipherRows,
       attachments: exportedAttachmentRows,
       webauthn_credentials: accountPasskeyRows,

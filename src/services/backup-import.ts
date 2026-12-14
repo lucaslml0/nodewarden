@@ -30,7 +30,12 @@ type BackupTableName =
   | 'user_revisions'
   | 'webauthn_credentials'
   | 'folders'
+  | 'organizations'
+  | 'organization_users'
+  | 'collections'
+  | 'collection_users'
   | 'ciphers'
+  | 'collection_ciphers'
   | 'attachments';
 
 const BACKUP_TABLES: BackupTableName[] = [
@@ -40,7 +45,12 @@ const BACKUP_TABLES: BackupTableName[] = [
   'user_revisions',
   'webauthn_credentials',
   'folders',
+  'organizations',
+  'organization_users',
+  'collections',
+  'collection_users',
   'ciphers',
+  'collection_ciphers',
   'attachments',
 ];
 
@@ -57,6 +67,9 @@ export interface BackupImportResultBody {
     userRevisions: number;
     webauthnCredentials: number;
     folders: number;
+    organizations: number;
+    organizationUsers: number;
+    collections: number;
     ciphers: number;
     attachments: number;
     attachmentFiles: number;
@@ -173,7 +186,12 @@ async function ensureImportTargetIsFresh(db: D1Database): Promise<void> {
 function buildResetImportTargetStatements(db: D1Database): D1PreparedStatement[] {
   return [
     'DELETE FROM attachments',
+    'DELETE FROM collection_ciphers',
     'DELETE FROM ciphers',
+    'DELETE FROM collection_users',
+    'DELETE FROM collections',
+    'DELETE FROM organization_users',
+    'DELETE FROM organizations',
     'DELETE FROM folders',
     'DELETE FROM webauthn_credentials',
     'DELETE FROM domain_settings',
@@ -312,9 +330,15 @@ async function importPreparedBackupRows(db: D1Database, payload: BackupPayload['
       purpose: normalizeAccountPasskeyPurpose(row.purpose),
     })),
     folders: cloneRows(payload.folders || []),
+    organizations: cloneRows(payload.organizations || []),
+    organization_users: cloneRows(payload.organization_users || []),
+    collections: cloneRows(payload.collections || []),
+    collection_users: cloneRows(payload.collection_users || []),
+    collection_ciphers: cloneRows(payload.collection_ciphers || []),
     ciphers: cloneRows(payload.ciphers || []).map((row) => ({
       ...row,
       archived_at: row.archived_at ?? null,
+      organization_id: row.organization_id ?? null,
     })),
     attachments: cloneRows(payload.attachments || []),
   };
@@ -676,13 +700,38 @@ async function importBackupRows(db: D1Database, payload: BackupPayload['db'], us
   );
   await runInsertBatch(
     db,
+    tableName('organizations'),
+    buildInsertStatements(db, tableName('organizations'), ['id', 'name', 'billing_email', 'public_key', 'private_key', 'created_at', 'updated_at'], payload.organizations || [])
+  );
+  await runInsertBatch(
+    db,
+    tableName('organization_users'),
+    buildInsertStatements(db, tableName('organization_users'), ['id', 'organization_id', 'user_id', 'email', 'type', 'status', 'key', 'access_all', 'permissions', 'created_at', 'updated_at'], payload.organization_users || [])
+  );
+  await runInsertBatch(
+    db,
+    tableName('collections'),
+    buildInsertStatements(db, tableName('collections'), ['id', 'organization_id', 'name', 'external_id', 'created_at', 'updated_at'], payload.collections || [])
+  );
+  await runInsertBatch(
+    db,
+    tableName('collection_users'),
+    buildInsertStatements(db, tableName('collection_users'), ['collection_id', 'organization_user_id', 'read_only', 'hide_passwords', 'manage'], payload.collection_users || [])
+  );
+  await runInsertBatch(
+    db,
     tableName('ciphers'),
     buildInsertStatements(
       db,
       tableName('ciphers'),
-      ['id', 'user_id', 'type', 'folder_id', 'name', 'notes', 'favorite', 'data', 'reprompt', 'key', 'created_at', 'updated_at', 'archived_at', 'deleted_at'],
+      ['id', 'user_id', 'type', 'folder_id', 'name', 'notes', 'favorite', 'data', 'reprompt', 'key', 'created_at', 'updated_at', 'archived_at', 'deleted_at', 'organization_id'],
       payload.ciphers || []
     )
+  );
+  await runInsertBatch(
+    db,
+    tableName('collection_ciphers'),
+    buildInsertStatements(db, tableName('collection_ciphers'), ['collection_id', 'cipher_id'], payload.collection_ciphers || [])
   );
   await runInsertBatch(
     db,
@@ -739,7 +788,12 @@ export async function importBackupArchiveBytes(
       user_revisions: (db.user_revisions || []).length,
       webauthn_credentials: (db.webauthn_credentials || []).length,
       folders: (db.folders || []).length,
+      organizations: (db.organizations || []).length,
+      organization_users: (db.organization_users || []).length,
+      collections: (db.collections || []).length,
+      collection_users: (db.collection_users || []).length,
       ciphers: (db.ciphers || []).length,
+      collection_ciphers: (db.collection_ciphers || []).length,
       attachments: (db.attachments || []).length,
     });
 
@@ -762,7 +816,12 @@ export async function importBackupArchiveBytes(
       user_revisions: (db.user_revisions || []).length,
       webauthn_credentials: (db.webauthn_credentials || []).length,
       folders: (db.folders || []).length,
+      organizations: (db.organizations || []).length,
+      organization_users: (db.organization_users || []).length,
+      collections: (db.collections || []).length,
+      collection_users: (db.collection_users || []).length,
       ciphers: (db.ciphers || []).length,
+      collection_ciphers: (db.collection_ciphers || []).length,
       attachments: restored.restoredAttachments.length,
     });
     await progress?.({
@@ -803,6 +862,9 @@ export async function importBackupArchiveBytes(
           userRevisions: (db.user_revisions || []).length,
           webauthnCredentials: (db.webauthn_credentials || []).length,
           folders: (db.folders || []).length,
+          organizations: (db.organizations || []).length,
+          organizationUsers: (db.organization_users || []).length,
+          collections: (db.collections || []).length,
           ciphers: (db.ciphers || []).length,
           attachments: restored.restoredAttachments.length,
           attachmentFiles: restored.imported,
@@ -880,7 +942,12 @@ export async function importRemoteBackupArchiveBytes(
       user_revisions: (db.user_revisions || []).length,
       webauthn_credentials: (db.webauthn_credentials || []).length,
       folders: (db.folders || []).length,
+      organizations: (db.organizations || []).length,
+      organization_users: (db.organization_users || []).length,
+      collections: (db.collections || []).length,
+      collection_users: (db.collection_users || []).length,
       ciphers: (db.ciphers || []).length,
+      collection_ciphers: (db.collection_ciphers || []).length,
       attachments: (db.attachments || []).length,
     });
 
@@ -903,7 +970,12 @@ export async function importRemoteBackupArchiveBytes(
       user_revisions: (db.user_revisions || []).length,
       webauthn_credentials: (db.webauthn_credentials || []).length,
       folders: (db.folders || []).length,
+      organizations: (db.organizations || []).length,
+      organization_users: (db.organization_users || []).length,
+      collections: (db.collections || []).length,
+      collection_users: (db.collection_users || []).length,
       ciphers: (db.ciphers || []).length,
+      collection_ciphers: (db.collection_ciphers || []).length,
       attachments: restored.restoredAttachments.length,
     });
     await progress?.({
@@ -950,6 +1022,9 @@ export async function importRemoteBackupArchiveBytes(
           userRevisions: (db.user_revisions || []).length,
           webauthnCredentials: (db.webauthn_credentials || []).length,
           folders: (db.folders || []).length,
+          organizations: (db.organizations || []).length,
+          organizationUsers: (db.organization_users || []).length,
+          collections: (db.collections || []).length,
           ciphers: (db.ciphers || []).length,
           attachments: restored.restoredAttachments.length,
           attachmentFiles: restored.imported,
