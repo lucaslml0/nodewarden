@@ -280,6 +280,7 @@ export default function AppMainRoutes(props: AppMainRoutesProps) {
             profile={props.profile}
             ciphers={props.decryptedCiphers}
             folders={props.decryptedFolders}
+            collections={props.decryptedCollections || []}
             loading={props.ciphersLoading || props.foldersLoading}
             error={props.vaultError}
             emailForReprompt={props.profile?.email || props.session?.email || ''}

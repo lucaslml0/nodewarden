@@ -17,6 +17,7 @@ import {
   IdCard,
   KeyRound,
   Landmark,
+  Layers,
   LayoutGrid,
   Pencil,
   ShieldUser,
@@ -28,14 +29,16 @@ import {
   X,
 } from 'lucide-preact';
 import { Link } from 'wouter';
-import type { Folder, ProfileOrganization } from '@/lib/types';
+import type { Folder, ProfileOrganization, VaultCollection } from '@/lib/types';
 import { t } from '@/lib/i18n';
 import { buildFolderTree, flattenFolderTree } from '@/lib/folder-tree';
 import { getFolderSortOptions, type SidebarFilter, type VaultSortMode } from '@/components/vault/vault-page-helpers';
+import { collectionDisplayName, collectionsForOrganization } from '@/lib/vault-organization-filter';
 
 interface VaultSidebarProps {
   folders: Folder[];
   organizations: ProfileOrganization[];
+  collections: VaultCollection[];
   sidebarFilter: SidebarFilter;
   busy: boolean;
   isMobileLayout: boolean;
@@ -192,15 +195,28 @@ export default function VaultSidebar(props: VaultSidebarProps) {
             <User size={14} className="tree-icon" /> <span className="tree-label">{t('txt_personal_items')}</span>
           </button>
           {props.organizations.map((org) => (
-            <button
-              key={org.id}
-              type="button"
-              className={`tree-btn ${props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === org.id ? 'active' : ''}`}
-              onClick={() => props.onChangeFilter({ kind: 'organization', organizationId: org.id })}
-            >
-              <Building2 size={14} className="tree-icon" />
-              <span className="tree-label" title={org.name || org.id}>{org.name || org.id}</span>
-            </button>
+            <div key={org.id}>
+              <button
+                type="button"
+                className={`tree-btn ${props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === org.id ? 'active' : ''}`}
+                onClick={() => props.onChangeFilter({ kind: 'organization', organizationId: org.id })}
+              >
+                <Building2 size={14} className="tree-icon" />
+                <span className="tree-label" title={org.name || org.id}>{org.name || org.id}</span>
+              </button>
+              {collectionsForOrganization(props.collections, org.id).map((collection) => (
+                <button
+                  key={collection.id}
+                  type="button"
+                  className={`tree-btn ${props.sidebarFilter.kind === 'collection' && props.sidebarFilter.organizationId === org.id && props.sidebarFilter.collectionId === collection.id ? 'active' : ''}`}
+                  style={{ paddingInlineStart: '26px' }}
+                  onClick={() => props.onChangeFilter({ kind: 'collection', organizationId: org.id, collectionId: collection.id })}
+                >
+                  <Layers size={14} className="tree-icon" />
+                  <span className="tree-label" title={collectionDisplayName(collection)}>{collectionDisplayName(collection)}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       )}

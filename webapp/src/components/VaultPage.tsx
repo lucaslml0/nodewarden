@@ -36,8 +36,8 @@ import {
 import { calcTotpNow, type TotpCodeResult } from '@/lib/crypto';
 import { computeSshFingerprint, generateDefaultSshKeyMaterial } from '@/lib/ssh';
 import { ChevronLeft } from 'lucide-preact';
-import type { Cipher, CustomFieldType, Folder, Profile, SessionState, VaultDraft, VaultDraftField } from '@/lib/types';
-import { confirmedProfileOrganizations, matchesOrganizationFilter } from '@/lib/vault-organization-filter';
+import type { Cipher, CustomFieldType, Folder, Profile, SessionState, VaultCollection, VaultDraft, VaultDraftField } from '@/lib/types';
+import { confirmedProfileOrganizations, matchesCollectionFilter, matchesOrganizationFilter } from '@/lib/vault-organization-filter';
 import { t } from '@/lib/i18n';
 
 interface VaultPageProps {
@@ -46,6 +46,7 @@ interface VaultPageProps {
   profile: Profile | null;
   ciphers: Cipher[];
   folders: Folder[];
+  collections: VaultCollection[];
   loading: boolean;
   error: string;
   emailForReprompt: string;
@@ -95,6 +96,10 @@ export default function VaultPage(props: VaultPageProps) {
     () => confirmedProfileOrganizations(props.profile?.organizations),
     [props.profile?.organizations]
   );
+  const collections = useMemo(() => {
+    const confirmedIds = new Set(organizations.map((org) => org.id));
+    return (props.collections || []).filter((collection) => confirmedIds.has(collection.organizationId));
+  }, [props.collections, organizations]);
   const [selectedCipherId, setSelectedCipherId] = useState('');
   const [selectedMap, setSelectedMap] = useState<Record<string, boolean>>({});
   const pendingFocusCipherIdRef = useRef<string | null>(null);
@@ -425,6 +430,10 @@ export default function VaultPage(props: VaultPageProps) {
           sidebarFilter.kind === 'organization' &&
           !matchesOrganizationFilter(cipher, sidebarFilter.organizationId)
         ) return false;
+        if (
+          sidebarFilter.kind === 'collection' &&
+          !matchesCollectionFilter(cipher, sidebarFilter.organizationId, sidebarFilter.collectionId)
+        ) return false;
         if (sidebarFilter.kind === 'folder') {
           if (sidebarFilter.folderId === null) {
             if (cipher.folderId) return false;
@@ -495,6 +504,7 @@ export default function VaultPage(props: VaultPageProps) {
   const sidebarFilterKey = useMemo(() => {
     if (sidebarFilter.kind === 'folder') return `folder:${sidebarFilter.folderId ?? 'none'}`;
     if (sidebarFilter.kind === 'organization') return `organization:${sidebarFilter.organizationId ?? 'personal'}`;
+    if (sidebarFilter.kind === 'collection') return `collection:${sidebarFilter.organizationId}:${sidebarFilter.collectionId}`;
     if (sidebarFilter.kind === 'type') return `type:${sidebarFilter.value}`;
     if (sidebarFilter.kind === 'duplicates') return `duplicates:${duplicateMode}`;
     return sidebarFilter.kind;
@@ -1246,6 +1256,7 @@ const folderName = useCallback((id: string | null | undefined): string => {
         <VaultSidebar
           folders={props.folders}
           organizations={organizations}
+          collections={collections}
           sidebarFilter={sidebarFilter}
           busy={busy}
           isMobileLayout={isMobileLayout}
@@ -1269,6 +1280,7 @@ const folderName = useCallback((id: string | null | undefined): string => {
           error={props.error}
           folders={props.folders}
           organizations={organizations}
+          collections={collections}
           searchInput={searchInput}
           sortMode={sortMode}
           sortMenuOpen={sortMenuOpen}

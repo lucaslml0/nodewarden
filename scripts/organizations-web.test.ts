@@ -221,3 +221,47 @@ test('vault organization filter splits personal and organization items', async (
   assert.deepEqual(confirmedProfileOrganizations(null), []);
   assert.deepEqual(confirmedProfileOrganizations([]), []);
 });
+
+test('vault collection filter matches only items in the selected collection', async () => {
+  const { collectionDisplayName, collectionsForOrganization, matchesCollectionFilter } = await import(
+    '../webapp/src/lib/vault-organization-filter'
+  );
+  const orgId = '33333333-3333-4333-8333-333333333333';
+  const otherOrgId = '44444444-4444-4444-8444-444444444444';
+  const collectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const otherCollectionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  // In the organization and in the collection: match.
+  assert.equal(
+    matchesCollectionFilter({ organizationId: orgId, collectionIds: [otherCollectionId, collectionId] }, orgId, collectionId),
+    true
+  );
+  // In the organization but not in the collection: no match.
+  assert.equal(
+    matchesCollectionFilter({ organizationId: orgId, collectionIds: [otherCollectionId] }, orgId, collectionId),
+    false
+  );
+  // Empty / missing collectionIds never match.
+  assert.equal(matchesCollectionFilter({ organizationId: orgId, collectionIds: [] }, orgId, collectionId), false);
+  assert.equal(matchesCollectionFilter({ organizationId: orgId, collectionIds: null }, orgId, collectionId), false);
+  assert.equal(matchesCollectionFilter({ organizationId: orgId }, orgId, collectionId), false);
+  // Personal items and other organizations' items never match, even with the id listed.
+  assert.equal(matchesCollectionFilter({ organizationId: null, collectionIds: [collectionId] }, orgId, collectionId), false);
+  assert.equal(matchesCollectionFilter({ organizationId: otherOrgId, collectionIds: [collectionId] }, orgId, collectionId), false);
+
+  // Collections are grouped per organization and sorted by display name.
+  const collections = [
+    { id: otherCollectionId, organizationId: orgId, name: 'enc-b', decName: 'Beta' },
+    { id: collectionId, organizationId: orgId, name: 'enc-a', decName: 'Alpha' },
+    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', organizationId: otherOrgId, name: 'enc-c', decName: 'Gamma' },
+  ];
+  assert.deepEqual(
+    collectionsForOrganization(collections, orgId).map((collection) => collection.id),
+    [collectionId, otherCollectionId]
+  );
+  assert.deepEqual(collectionsForOrganization(collections, 'no-such-org'), []);
+  assert.deepEqual(collectionsForOrganization(undefined, orgId), []);
+  assert.equal(collectionDisplayName({ id: collectionId, name: 'enc-a', decName: 'Alpha' }), 'Alpha');
+  assert.equal(collectionDisplayName({ id: collectionId, name: 'enc-a' }), 'enc-a');
+  assert.equal(collectionDisplayName({ id: collectionId, name: '' }), collectionId);
+});

@@ -16,6 +16,7 @@ import {
   FolderX,
   Globe,
   KeyRound,
+  Layers,
   LayoutGrid,
   Plus,
   RefreshCw,
@@ -28,7 +29,7 @@ import {
   X,
 } from 'lucide-preact';
 import LoadingState from '@/components/LoadingState';
-import type { Cipher, Folder, ProfileOrganization } from '@/lib/types';
+import type { Cipher, Folder, ProfileOrganization, VaultCollection } from '@/lib/types';
 import { t } from '@/lib/i18n';
 import {
   CreateTypeIcon,
@@ -40,6 +41,7 @@ import {
   type SidebarFilter,
   type VaultSortMode,
 } from '@/components/vault/vault-page-helpers';
+import { collectionDisplayName, collectionsForOrganization } from '@/lib/vault-organization-filter';
 
 interface VirtualRange {
   start: number;
@@ -54,6 +56,7 @@ interface VaultListPanelProps {
   error: string;
   folders: Folder[];
   organizations: ProfileOrganization[];
+  collections: VaultCollection[];
   searchInput: string;
   sortMode: VaultSortMode;
   sortMenuOpen: boolean;
@@ -183,13 +186,22 @@ export default function VaultListPanel(props: VaultListPanelProps) {
   ];
   const organizationMobileFilterOptions: MobileFilterOption[] = [
     { value: '__personal__', label: t('txt_personal_items'), icon: <User size={14} />, active: props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === null, onSelect: () => props.onChangeFilter({ kind: 'organization', organizationId: null }) },
-    ...props.organizations.map((org) => ({
-      value: org.id,
-      label: org.name || org.id,
-      icon: <Building2 size={14} />,
-      active: props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === org.id,
-      onSelect: () => props.onChangeFilter({ kind: 'organization', organizationId: org.id }),
-    })),
+    ...props.organizations.flatMap((org) => [
+      {
+        value: org.id,
+        label: org.name || org.id,
+        icon: <Building2 size={14} />,
+        active: props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === org.id,
+        onSelect: () => props.onChangeFilter({ kind: 'organization', organizationId: org.id }),
+      },
+      ...collectionsForOrganization(props.collections, org.id).map((collection) => ({
+        value: `collection:${org.id}:${collection.id}`,
+        label: `${org.name || org.id} / ${collectionDisplayName(collection)}`,
+        icon: <Layers size={14} />,
+        active: props.sidebarFilter.kind === 'collection' && props.sidebarFilter.organizationId === org.id && props.sidebarFilter.collectionId === collection.id,
+        onSelect: () => props.onChangeFilter({ kind: 'collection', organizationId: org.id, collectionId: collection.id }),
+      })),
+    ]),
   ];
   const folderMobileFilterOptions: MobileFilterOption[] = [
     { value: '__none__', label: t('txt_no_folder'), icon: <FolderX size={14} />, active: props.sidebarFilter.kind === 'folder' && props.sidebarFilter.folderId === null, onSelect: () => props.onChangeFilter({ kind: 'folder', folderId: null }) },
