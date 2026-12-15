@@ -120,3 +120,71 @@ test('shared cipher payload is re-encrypted with the organization key', async ()
   assert.equal(locked.unresolved, true);
   assert.equal(base64ToBytes(bytesToBase64(material.orgKey.enc)).length, 32);
 });
+
+test('copy to organization creates a new org item and keeps the original', async () => {
+  const { copyCipherToOrganization } = await import('../webapp/src/lib/api/organizations');
+  const owner = await makeUserKeys();
+  const material = await generateOrganizationMaterial(owner.publicKey, 'Default');
+  const orgId = '11111111-1111-4111-8111-111111111111';
+  const collectionId = '33333333-3333-4333-8333-333333333333';
+
+  const personal: Cipher = {
+    id: '22222222-2222-4222-8222-222222222222',
+    type: 1,
+    name: '2.personal',
+    decName: 'Copied login',
+    decNotes: 'team note',
+    login: {
+      decUsername: 'bob@example.test',
+      decPassword: 'fake-password-2',
+      decTotp: 'JBSWY3DPEHPK3PXP',
+      uris: [{ decUri: 'https://example.test' }],
+      fido2Credentials: [{ credentialId: '2.personal-passkey' }],
+    },
+    fields: [{ type: 1, decName: 'api-key', decValue: 'fake-key' }],
+  };
+
+  let captured: { path: string; init?: RequestInit } | null = null;
+  const fakeFetch = async (path: string, init?: RequestInit) => {
+    captured = { path, init };
+    return new Response(JSON.stringify({ id: '44444444-4444-4444-8444-444444444444' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  const created = await copyCipherToOrganization(fakeFetch as never, personal, orgId, [collectionId], material.orgKey);
+  assert.equal(created.id, '44444444-4444-4444-8444-444444444444');
+  assert.ok(captured);
+  assert.equal(captured!.path, '/api/ciphers');
+  assert.equal(captured!.init?.method, 'POST');
+  const body = JSON.parse(String(captured!.init?.body));
+  // New item: no source id, targeted at the organization/collection.
+  assert.equal(body.id, undefined);
+  assert.equal(body.organizationId, orgId);
+  assert.deepEqual(body.collectionIds, [collectionId]);
+  assert.equal(body.key, null);
+  assert.equal(body.folderId, null);
+  // Passkeys stay with the personal item; they are not carried over.
+  assert.equal(body.login.fido2Credentials, null);
+  // Fields (incl. TOTP and custom fields) decrypt with the org key only.
+  assert.equal(await decryptStr(body.name, material.orgKey.enc, material.orgKey.mac), 'Copied login');
+  assert.equal(await decryptStr(body.login.username, material.orgKey.enc, material.orgKey.mac), 'bob@example.test');
+  assert.equal(await decryptStr(body.login.totp, material.orgKey.enc, material.orgKey.mac), 'JBSWY3DPEHPK3PXP');
+  assert.equal(await decryptStr(body.fields[0].value, material.orgKey.enc, material.orgKey.mac), 'fake-key');
+  await assert.rejects(decryptStr(body.login.password, owner.sym.slice(0, 32), owner.sym.slice(32, 64)));
+
+  // Organization items and items with attachments are refused per item.
+  await assert.rejects(
+    copyCipherToOrganization(fakeFetch as never, { ...personal, organizationId: orgId }, orgId, [collectionId], material.orgKey)
+  );
+  await assert.rejects(
+    copyCipherToOrganization(
+      fakeFetch as never,
+      { ...personal, attachments: [{ id: 'a1' }] as Cipher['attachments'] },
+      orgId,
+      [collectionId],
+      material.orgKey
+    )
+  );
+});

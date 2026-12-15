@@ -274,6 +274,9 @@ export default function AppMainRoutes(props: AppMainRoutesProps) {
       <Route path="/vault">
         <Suspense fallback={<RouteContentFallback />}>
           <VaultPage
+            authedFetch={props.authedFetch ?? null}
+            session={props.session}
+            profile={props.profile}
             ciphers={props.decryptedCiphers}
             folders={props.decryptedFolders}
             loading={props.ciphersLoading || props.foldersLoading}

@@ -1584,4 +1584,6 @@ const ar: Record<string, string> = {
   "txt_org_attachment_unsupported": "المرفقات غير مدعومة بعد لعناصر المؤسسة."
 };
 
+Object.assign(ar, { "txt_org_copy_to_organization": "نسخ إلى المؤسسة", "txt_org_copy_selected_message": "سيتم نسخ {count} عنصر محدد إلى المؤسسة. ستبقى العناصر الأصلية في خزنتك.", "txt_org_select_organization": "اختر المؤسسة", "txt_org_copy": "نسخ", "txt_org_copying": "جارٍ النسخ…", "txt_org_copy_result": "تم نسخ {success} عنصر؛ وفشل {failed}.", "txt_org_copy_failed_items": "العناصر الفاشلة", "txt_org_copy_already_organization": "ينتمي بالفعل إلى مؤسسة؛ تم تخطيه.", "txt_org_copy_passkey_warning": "يحتوي {count} عنصر على مفتاح مرور لا يمكن نسخه وسيُستبعد من النسخة.", "txt_org_copy_same_name_warning": "لدى المؤسسة بالفعل عناصر بنفس الاسم: {names}. سيؤدي النسخ إلى إنشاء نسخ مكررة.", "txt_org_no_writable_collections": "لا توجد مجموعات يمكنك الكتابة فيها في هذه المؤسسة." });
+
 export default ar;

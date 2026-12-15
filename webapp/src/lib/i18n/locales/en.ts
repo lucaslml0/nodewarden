@@ -1584,7 +1584,18 @@ Object.assign(en, {
   "txt_org_key_unavailable": "Your organization key could not be unlocked, so organization data cannot be decrypted.",
   "txt_org_select_item": "Select an item",
   "txt_org_select_collections": "Select collections",
-  "txt_org_attachment_unsupported": "Attachments are not supported for organization items yet."
+  "txt_org_attachment_unsupported": "Attachments are not supported for organization items yet.",
+  "txt_org_copy_to_organization": "Copy to organization",
+  "txt_org_copy_selected_message": "{count} selected item(s) will be copied into the organization. The originals stay in your vault.",
+  "txt_org_select_organization": "Select organization",
+  "txt_org_copy": "Copy",
+  "txt_org_copying": "Copying…",
+  "txt_org_copy_result": "Copied {success} item(s); {failed} failed.",
+  "txt_org_copy_failed_items": "Failed items",
+  "txt_org_copy_already_organization": "Already belongs to an organization; skipped.",
+  "txt_org_copy_passkey_warning": "{count} item(s) contain a passkey, which cannot be copied and will be left out of the copy.",
+  "txt_org_copy_same_name_warning": "The organization already has item(s) with the same name: {names}. Copying will create duplicates.",
+  "txt_org_no_writable_collections": "No collections you can write to in this organization."
 });
 
 export default en;

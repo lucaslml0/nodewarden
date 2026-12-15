@@ -401,3 +401,44 @@ export async function shareCipherToOrganization(
   if (!body?.id) throw createApiError(t('txt_org_load_failed'), resp.status);
   return body;
 }
+
+/**
+ * Copy a personal cipher into an organization as a NEW item: re-encrypt its
+ * fields with the organization key and POST /api/ciphers with the target
+ * organization/collections. Unlike shareCipherToOrganization the original
+ * personal item is left untouched. The cipher must be decrypted (dec*
+ * fields populated). Passkeys cannot be re-encrypted (their fields stay
+ * wrapped for the personal vault and are never decrypted in the web app),
+ * so they are dropped from the copy; callers should warn the user.
+ */
+export async function copyCipherToOrganization(
+  authedFetch: AuthedFetch,
+  cipher: Cipher,
+  organizationId: string,
+  collectionIds: string[],
+  orgKey: OrganizationKeyParts
+): Promise<Cipher> {
+  if (cipher.organizationId) {
+    throw createApiError(t('txt_org_copy_already_organization'), 400);
+  }
+  if (Array.isArray(cipher.attachments) && cipher.attachments.length > 0) {
+    // Same limitation as sharing: attachment keys stay wrapped for the
+    // personal vault, so refuse instead of stranding them.
+    throw createApiError(t('txt_org_attachment_unsupported'), 400);
+  }
+  const payload = await buildCipherPayloadForOrganization(cipher, orgKey);
+  delete payload.id;
+  const login = payload.login as Record<string, unknown> | null;
+  if (login && typeof login === 'object') {
+    login.fido2Credentials = null;
+  }
+  const resp = await authedFetch('/api/ciphers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, organizationId, collectionIds }),
+  });
+  await throwIfFailed(resp);
+  const body = await parseJson<Cipher>(resp);
+  if (!body?.id) throw createApiError(t('txt_org_load_failed'), resp.status);
+  return body;
+}

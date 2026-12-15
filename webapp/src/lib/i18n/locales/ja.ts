@@ -1584,4 +1584,6 @@ const ja: Record<string, string> = {
   "txt_org_attachment_unsupported": "組織アイテムの添付ファイルはまだサポートされていません。"
 };
 
+Object.assign(ja, { "txt_org_copy_to_organization": "組織にコピー", "txt_org_copy_selected_message": "選択した {count} 件を組織にコピーします。元のアイテムは保管庫に残ります。", "txt_org_select_organization": "組織を選択", "txt_org_copy": "コピー", "txt_org_copying": "コピー中…", "txt_org_copy_result": "{success} 件をコピーしました。{failed} 件が失敗しました。", "txt_org_copy_failed_items": "失敗したアイテム", "txt_org_copy_already_organization": "すでに組織に属しているためスキップしました。", "txt_org_copy_passkey_warning": "{count} 件にパスキーが含まれています。パスキーはコピーできないため、コピーには含まれません。", "txt_org_copy_same_name_warning": "組織には同名のアイテムがすでにあります: {names}。コピーすると重複します。", "txt_org_no_writable_collections": "この組織には書き込み可能なコレクションがありません。" });
+
 export default ja;

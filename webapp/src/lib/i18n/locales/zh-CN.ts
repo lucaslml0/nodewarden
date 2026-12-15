@@ -1534,7 +1534,18 @@ Object.assign(zhCN, {
   "txt_org_key_unavailable": "无法解锁你的组织密钥，组织数据无法解密。",
   "txt_org_select_item": "选择条目",
   "txt_org_select_collections": "选择集合",
-  "txt_org_attachment_unsupported": "组织条目暂不支持附件。"
+  "txt_org_attachment_unsupported": "组织条目暂不支持附件。",
+  "txt_org_copy_to_organization": "复制到组织",
+  "txt_org_copy_selected_message": "将把选中的 {count} 条复制到组织里，原条目保留在你的密码库中。",
+  "txt_org_select_organization": "选择组织",
+  "txt_org_copy": "复制",
+  "txt_org_copying": "复制中…",
+  "txt_org_copy_result": "已复制 {success} 条，失败 {failed} 条。",
+  "txt_org_copy_failed_items": "失败条目",
+  "txt_org_copy_already_organization": "已属于某个组织，已跳过。",
+  "txt_org_copy_passkey_warning": "{count} 条含通行密钥，通行密钥无法复制，复制件中将不包含它。",
+  "txt_org_copy_same_name_warning": "组织里已有同名条目：{names}。复制会产生重复条目。",
+  "txt_org_no_writable_collections": "该组织没有你可写入的集合。"
 });
 
 export default zhCN;

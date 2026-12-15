@@ -1584,4 +1584,6 @@ const zhTW: Record<string, string> = {
   "txt_org_attachment_unsupported": "組織項目暫不支援附件。"
 };
 
+Object.assign(zhTW, { "txt_org_copy_to_organization": "複製到組織", "txt_org_copy_selected_message": "將把選取的 {count} 條複製到組織裡，原項目保留在你的密碼庫中。", "txt_org_select_organization": "選擇組織", "txt_org_copy": "複製", "txt_org_copying": "複製中…", "txt_org_copy_result": "已複製 {success} 條，失敗 {failed} 條。", "txt_org_copy_failed_items": "失敗項目", "txt_org_copy_already_organization": "已屬於某個組織，已略過。", "txt_org_copy_passkey_warning": "{count} 條含通行金鑰，通行金鑰無法複製，複製件中將不包含它。", "txt_org_copy_same_name_warning": "組織裡已有同名項目：{names}。複製會產生重複項目。", "txt_org_no_writable_collections": "該組織沒有你可寫入的集合。" });
+
 export default zhTW;

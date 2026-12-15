@@ -12,6 +12,7 @@ import {
   CreditCard,
   Folder as FolderIcon,
   FolderInput,
+  Building2,
   FolderX,
   Globe,
   KeyRound,
@@ -89,6 +90,7 @@ interface VaultListPanelProps {
   onBulkArchive: () => void;
   onBulkUnarchive: () => void;
   onOpenMove: () => void;
+  onOpenCopyToOrganization: () => void;
   onClearSelection: () => void;
   onScroll: (top: number) => void;
   onToggleSelected: (cipherId: string, checked: boolean) => void;
@@ -312,6 +314,11 @@ export default function VaultListPanel(props: VaultListPanelProps) {
               {props.sidebarFilter.kind !== 'trash' && props.sidebarFilter.kind !== 'archive' && props.sidebarFilter.kind !== 'duplicates' && (
                 <button type="button" className="btn btn-secondary small" disabled={props.busy} onClick={props.onOpenMove}>
                   <FolderInput size={14} className="btn-icon" /> {t('txt_move')}
+                </button>
+              )}
+              {props.sidebarFilter.kind !== 'trash' && props.sidebarFilter.kind !== 'duplicates' && (
+                <button type="button" className="btn btn-secondary small" disabled={props.busy} onClick={props.onOpenCopyToOrganization}>
+                  <Building2 size={14} className="btn-icon" /> {t('txt_org_copy_to_organization')}
                 </button>
               )}
               <button type="button" className="btn btn-danger small" disabled={props.busy} onClick={props.onOpenBulkDelete}>

@@ -1,6 +1,8 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import LoadingState from '@/components/LoadingState';
 import VaultDialogs from '@/components/vault/VaultDialogs';
+import CopyToOrganizationDialog from '@/components/vault/CopyToOrganizationDialog';
+import type { AuthedFetch } from '@/lib/api/shared';
 import VaultDetailView from '@/components/vault/VaultDetailView';
 import VaultEditor from '@/components/vault/VaultEditor';
 import VaultListPanel from '@/components/vault/VaultListPanel';
@@ -34,10 +36,13 @@ import {
 import { calcTotpNow, type TotpCodeResult } from '@/lib/crypto';
 import { computeSshFingerprint, generateDefaultSshKeyMaterial } from '@/lib/ssh';
 import { ChevronLeft } from 'lucide-preact';
-import type { Cipher, CustomFieldType, Folder, VaultDraft, VaultDraftField } from '@/lib/types';
+import type { Cipher, CustomFieldType, Folder, Profile, SessionState, VaultDraft, VaultDraftField } from '@/lib/types';
 import { t } from '@/lib/i18n';
 
 interface VaultPageProps {
+  authedFetch: AuthedFetch | null;
+  session: SessionState | null;
+  profile: Profile | null;
   ciphers: Cipher[];
   folders: Folder[];
   loading: boolean;
@@ -103,6 +108,7 @@ export default function VaultPage(props: VaultPageProps) {
   const [bulkArchiveOpen, setBulkArchiveOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [copyToOrgOpen, setCopyToOrgOpen] = useState(false);
   const [moveFolderId, setMoveFolderId] = useState('__none__');
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -1167,6 +1173,17 @@ const folderName = useCallback((id: string | null | undefined): string => {
     setMoveOpen(true);
   }, []);
   const handleClearSelection = useCallback(() => setSelectedMap({}), []);
+  const selectedCiphers = useMemo(
+    () => props.ciphers.filter((cipher) => selectedMap[cipher.id]),
+    [props.ciphers, selectedMap]
+  );
+  const handleOpenCopyToOrganization = useCallback(() => setCopyToOrgOpen(true), []);
+  const handleCopiedToOrganization = useCallback(
+    (successCount: number) => {
+      if (successCount > 0) void props.onRefresh();
+    },
+    [props.onRefresh]
+  );
   const handleToggleSelected = useCallback((cipherId: string, checked: boolean) =>
     setSelectedMap((prev) => {
       if (checked) return { ...prev, [cipherId]: true };
@@ -1278,6 +1295,7 @@ const folderName = useCallback((id: string | null | undefined): string => {
           onBulkArchive={handleBulkArchive}
           onBulkUnarchive={handleBulkUnarchive}
           onOpenMove={handleOpenMove}
+          onOpenCopyToOrganization={handleOpenCopyToOrganization}
           onClearSelection={handleClearSelection}
           onScroll={handleListScroll}
           onToggleSelected={handleToggleSelected}
@@ -1470,6 +1488,20 @@ const folderName = useCallback((id: string | null | undefined): string => {
         onRepromptPasswordChange={setRepromptPassword}
         onConfirmDeletePasskey={confirmDeleteLoginPasskey}
         onCancelDeletePasskey={() => setPendingDeletePasskeyIndex(null)}
+      />
+
+      <CopyToOrganizationDialog
+        open={copyToOrgOpen}
+        authedFetch={props.authedFetch}
+        session={props.session}
+        profile={props.profile}
+        ciphers={selectedCiphers}
+        allCiphers={props.ciphers}
+        onClose={() => {
+          setCopyToOrgOpen(false);
+          setSelectedMap({});
+        }}
+        onCopied={handleCopiedToOrganization}
       />
     </>
   );
