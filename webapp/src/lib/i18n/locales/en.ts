@@ -1547,6 +1547,7 @@ Object.assign(en, {
   "txt_password_security_check_failed": "The breach check could not be completed.",
   "nav_organizations": "Organizations",
   "txt_organizations": "Organizations",
+  "txt_personal_items": "Personal Items",
   "txt_org_create": "Create organization",
   "txt_org_name": "Organization name",
   "txt_org_billing_email": "Billing email",

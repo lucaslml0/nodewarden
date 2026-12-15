@@ -28,6 +28,7 @@ export type SidebarFilter =
   | { kind: 'trash' }
   | { kind: 'duplicates' }
   | { kind: 'type'; value: TypeFilter }
+  | { kind: 'organization'; organizationId: string | null }
   | { kind: 'folder'; folderId: string | null };
 
 interface TypeOption {

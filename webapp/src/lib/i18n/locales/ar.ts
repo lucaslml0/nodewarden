@@ -1544,6 +1544,7 @@ const ar: Record<string, string> = {
   "txt_password_security_check_failed": "تعذّر إكمال فحص الاختراق.",
   "nav_organizations": "المؤسسات",
   "txt_organizations": "المؤسسات",
+  "txt_personal_items": "العناصر الشخصية",
   "txt_org_create": "إنشاء مؤسسة",
   "txt_org_name": "اسم المؤسسة",
   "txt_org_billing_email": "بريد الفوترة",

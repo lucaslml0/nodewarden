@@ -24,10 +24,11 @@ import {
   Star,
   StickyNote,
   Trash2,
+  User,
   X,
 } from 'lucide-preact';
 import LoadingState from '@/components/LoadingState';
-import type { Cipher, Folder } from '@/lib/types';
+import type { Cipher, Folder, ProfileOrganization } from '@/lib/types';
 import { t } from '@/lib/i18n';
 import {
   CreateTypeIcon,
@@ -52,6 +53,7 @@ interface VaultListPanelProps {
   loading: boolean;
   error: string;
   folders: Folder[];
+  organizations: ProfileOrganization[];
   searchInput: string;
   sortMode: VaultSortMode;
   sortMenuOpen: boolean;
@@ -108,7 +110,7 @@ interface CipherListItemProps {
   onSelectCipher: (cipherId: string) => void;
 }
 
-type MobileFilterMenuKey = 'duplicate' | 'menu' | 'type' | 'folder';
+type MobileFilterMenuKey = 'duplicate' | 'menu' | 'type' | 'organization' | 'folder';
 
 interface MobileFilterOption {
   value: string;
@@ -179,6 +181,16 @@ export default function VaultListPanel(props: VaultListPanelProps) {
     { value: 'note', label: t('txt_note'), icon: <StickyNote size={14} />, active: props.sidebarFilter.kind === 'type' && props.sidebarFilter.value === 'note', onSelect: () => props.onChangeFilter({ kind: 'type', value: 'note' }) },
     { value: 'ssh', label: t('txt_ssh_key'), icon: <KeyRound size={14} />, active: props.sidebarFilter.kind === 'type' && props.sidebarFilter.value === 'ssh', onSelect: () => props.onChangeFilter({ kind: 'type', value: 'ssh' }) },
   ];
+  const organizationMobileFilterOptions: MobileFilterOption[] = [
+    { value: '__personal__', label: t('txt_personal_items'), icon: <User size={14} />, active: props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === null, onSelect: () => props.onChangeFilter({ kind: 'organization', organizationId: null }) },
+    ...props.organizations.map((org) => ({
+      value: org.id,
+      label: org.name || org.id,
+      icon: <Building2 size={14} />,
+      active: props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === org.id,
+      onSelect: () => props.onChangeFilter({ kind: 'organization', organizationId: org.id }),
+    })),
+  ];
   const folderMobileFilterOptions: MobileFilterOption[] = [
     { value: '__none__', label: t('txt_no_folder'), icon: <FolderX size={14} />, active: props.sidebarFilter.kind === 'folder' && props.sidebarFilter.folderId === null, onSelect: () => props.onChangeFilter({ kind: 'folder', folderId: null }) },
     ...props.folders.map((folder) => ({
@@ -191,6 +203,7 @@ export default function VaultListPanel(props: VaultListPanelProps) {
   ];
   const menuFilterSelected = menuFilterOptions.find((option) => option.active);
   const typeFilterSelected = typeMobileFilterOptions.find((option) => option.active);
+  const organizationFilterSelected = organizationMobileFilterOptions.find((option) => option.active);
   const folderFilterSelected = folderMobileFilterOptions.find((option) => option.active);
   const duplicateModeSelected = duplicateModeOptions.find((option) => option.active);
 
@@ -412,6 +425,8 @@ export default function VaultListPanel(props: VaultListPanelProps) {
           <div className="mobile-vault-filter-row" aria-label={t('txt_filter')}>
             {renderMobileFilterMenu('menu', t('txt_menu'), menuFilterSelected, <LayoutGrid size={14} />, menuFilterOptions)}
             {renderMobileFilterMenu('type', t('txt_type'), typeFilterSelected, <Globe size={14} />, typeMobileFilterOptions)}
+            {props.organizations.length > 0 &&
+              renderMobileFilterMenu('organization', t('txt_organizations'), organizationFilterSelected, <Building2 size={14} />, organizationMobileFilterOptions)}
             {renderMobileFilterMenu('folder', t('txt_folder'), folderFilterSelected, <FolderIcon size={14} />, folderMobileFilterOptions)}
           </div>
         )}

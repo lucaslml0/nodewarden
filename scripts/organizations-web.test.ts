@@ -188,3 +188,36 @@ test('copy to organization creates a new org item and keeps the original', async
     )
   );
 });
+
+test('vault organization filter splits personal and organization items', async () => {
+  const { confirmedProfileOrganizations, matchesOrganizationFilter } = await import(
+    '../webapp/src/lib/vault-organization-filter'
+  );
+  const orgId = '33333333-3333-4333-8333-333333333333';
+  const otherOrgId = '44444444-4444-4444-8444-444444444444';
+
+  // Personal bucket (null) keeps only items without an organizationId.
+  assert.equal(matchesOrganizationFilter({ organizationId: null }, null), true);
+  assert.equal(matchesOrganizationFilter({}, null), true);
+  assert.equal(matchesOrganizationFilter({ organizationId: '' }, null), true);
+  assert.equal(matchesOrganizationFilter({ organizationId: orgId }, null), false);
+
+  // A concrete organization keeps only that organization's items.
+  assert.equal(matchesOrganizationFilter({ organizationId: orgId }, orgId), true);
+  assert.equal(matchesOrganizationFilter({ organizationId: otherOrgId }, orgId), false);
+  assert.equal(matchesOrganizationFilter({ organizationId: null }, orgId), false);
+  assert.equal(matchesOrganizationFilter({}, orgId), false);
+
+  // Only Confirmed memberships (status 2) are offered as filter options;
+  // Invited/Accepted/Revoked ones never reach the filter list.
+  const offered = confirmedProfileOrganizations([
+    { id: orgId, name: 'Confirmed org', status: 2, type: 2 },
+    { id: otherOrgId, name: 'Accepted org', status: 1, type: 2 },
+    { id: '55555555-5555-4555-8555-555555555555', name: 'Invited org', status: 0, type: 2 },
+    { id: '66666666-6666-4666-8666-666666666666', name: 'Revoked org', status: -1, type: 2 },
+  ]);
+  assert.deepEqual(offered.map((org) => org.id), [orgId]);
+  assert.deepEqual(confirmedProfileOrganizations(undefined), []);
+  assert.deepEqual(confirmedProfileOrganizations(null), []);
+  assert.deepEqual(confirmedProfileOrganizations([]), []);
+});

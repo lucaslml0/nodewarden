@@ -37,6 +37,7 @@ import { calcTotpNow, type TotpCodeResult } from '@/lib/crypto';
 import { computeSshFingerprint, generateDefaultSshKeyMaterial } from '@/lib/ssh';
 import { ChevronLeft } from 'lucide-preact';
 import type { Cipher, CustomFieldType, Folder, Profile, SessionState, VaultDraft, VaultDraftField } from '@/lib/types';
+import { confirmedProfileOrganizations, matchesOrganizationFilter } from '@/lib/vault-organization-filter';
 import { t } from '@/lib/i18n';
 
 interface VaultPageProps {
@@ -90,6 +91,10 @@ export default function VaultPage(props: VaultPageProps) {
   const [folderSortMenuOpen, setFolderSortMenuOpen] = useState(false);
   const [duplicateMode, setDuplicateMode] = useState<DuplicateDetectionMode>('exact');
   const [sidebarFilter, setSidebarFilter] = useState<SidebarFilter>({ kind: 'all' });
+  const organizations = useMemo(
+    () => confirmedProfileOrganizations(props.profile?.organizations),
+    [props.profile?.organizations]
+  );
   const [selectedCipherId, setSelectedCipherId] = useState('');
   const [selectedMap, setSelectedMap] = useState<Record<string, boolean>>({});
   const pendingFocusCipherIdRef = useRef<string | null>(null);
@@ -416,6 +421,10 @@ export default function VaultPage(props: VaultPageProps) {
         }
         if (sidebarFilter.kind === 'favorite' && !cipher.favorite) return false;
         if (sidebarFilter.kind === 'type' && meta?.typeKey !== sidebarFilter.value) return false;
+        if (
+          sidebarFilter.kind === 'organization' &&
+          !matchesOrganizationFilter(cipher, sidebarFilter.organizationId)
+        ) return false;
         if (sidebarFilter.kind === 'folder') {
           if (sidebarFilter.folderId === null) {
             if (cipher.folderId) return false;
@@ -485,6 +494,7 @@ export default function VaultPage(props: VaultPageProps) {
 
   const sidebarFilterKey = useMemo(() => {
     if (sidebarFilter.kind === 'folder') return `folder:${sidebarFilter.folderId ?? 'none'}`;
+    if (sidebarFilter.kind === 'organization') return `organization:${sidebarFilter.organizationId ?? 'personal'}`;
     if (sidebarFilter.kind === 'type') return `type:${sidebarFilter.value}`;
     if (sidebarFilter.kind === 'duplicates') return `duplicates:${duplicateMode}`;
     return sidebarFilter.kind;
@@ -1235,6 +1245,7 @@ const folderName = useCallback((id: string | null | undefined): string => {
         )}
         <VaultSidebar
           folders={props.folders}
+          organizations={organizations}
           sidebarFilter={sidebarFilter}
           busy={busy}
           isMobileLayout={isMobileLayout}
@@ -1257,6 +1268,7 @@ const folderName = useCallback((id: string | null | undefined): string => {
           loading={props.loading}
           error={props.error}
           folders={props.folders}
+          organizations={organizations}
           searchInput={searchInput}
           sortMode={sortMode}
           sortMenuOpen={sortMenuOpen}

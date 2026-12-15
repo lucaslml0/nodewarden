@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowUpDown,
   BookUser,
+  Building2,
   Check,
   ChevronDown,
   ChevronRight,
@@ -23,16 +24,18 @@ import {
   Star,
   StickyNote,
   Trash2,
+  User,
   X,
 } from 'lucide-preact';
 import { Link } from 'wouter';
-import type { Folder } from '@/lib/types';
+import type { Folder, ProfileOrganization } from '@/lib/types';
 import { t } from '@/lib/i18n';
 import { buildFolderTree, flattenFolderTree } from '@/lib/folder-tree';
 import { getFolderSortOptions, type SidebarFilter, type VaultSortMode } from '@/components/vault/vault-page-helpers';
 
 interface VaultSidebarProps {
   folders: Folder[];
+  organizations: ProfileOrganization[];
   sidebarFilter: SidebarFilter;
   busy: boolean;
   isMobileLayout: boolean;
@@ -181,6 +184,26 @@ export default function VaultSidebar(props: VaultSidebarProps) {
           <KeyRound size={14} className="tree-icon" /> <span className="tree-label">{t('txt_ssh_key')}</span>
         </button>
       </div>
+
+      {props.organizations.length > 0 && (
+        <div className="sidebar-block">
+          <div className="sidebar-title">{t('txt_organizations')}</div>
+          <button type="button" className={`tree-btn ${props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === null ? 'active' : ''}`} onClick={() => props.onChangeFilter({ kind: 'organization', organizationId: null })}>
+            <User size={14} className="tree-icon" /> <span className="tree-label">{t('txt_personal_items')}</span>
+          </button>
+          {props.organizations.map((org) => (
+            <button
+              key={org.id}
+              type="button"
+              className={`tree-btn ${props.sidebarFilter.kind === 'organization' && props.sidebarFilter.organizationId === org.id ? 'active' : ''}`}
+              onClick={() => props.onChangeFilter({ kind: 'organization', organizationId: org.id })}
+            >
+              <Building2 size={14} className="tree-icon" />
+              <span className="tree-label" title={org.name || org.id}>{org.name || org.id}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="sidebar-block">
         <div className="sidebar-title-row">

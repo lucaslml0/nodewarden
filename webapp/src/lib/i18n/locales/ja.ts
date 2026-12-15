@@ -1544,6 +1544,7 @@ const ja: Record<string, string> = {
   "txt_password_security_check_failed": "漏洩チェックを完了できませんでした。",
   "nav_organizations": "組織",
   "txt_organizations": "組織",
+  "txt_personal_items": "個人アイテム",
   "txt_org_create": "組織を作成",
   "txt_org_name": "組織名",
   "txt_org_billing_email": "請求先メール",

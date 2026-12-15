@@ -1497,6 +1497,7 @@ Object.assign(zhCN, {
   "txt_password_security_check_failed": "无法完成泄露检查。",
   "nav_organizations": "组织",
   "txt_organizations": "组织",
+  "txt_personal_items": "个人项目",
   "txt_org_create": "创建组织",
   "txt_org_name": "组织名称",
   "txt_org_billing_email": "账单邮箱",

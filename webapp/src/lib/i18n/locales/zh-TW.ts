@@ -1544,6 +1544,7 @@ const zhTW: Record<string, string> = {
   "txt_nested_folder_help": "使用 / 建立多層目錄，例如 工作/郵件。請先建立父資料夾。重新命名資料夾不會同時重新命名其子資料夾。",
   "nav_organizations": "組織",
   "txt_organizations": "組織",
+  "txt_personal_items": "個人項目",
   "txt_org_create": "建立組織",
   "txt_org_name": "組織名稱",
   "txt_org_billing_email": "帳單信箱",
