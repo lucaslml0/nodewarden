@@ -155,13 +155,14 @@ export interface AppMainRoutesProps {
   onRemoveSelectedDevices: (devices: AuthorizedDevice[]) => void;
   onRevokeAllDeviceTrust: () => void;
   onRemoveAllDevices: () => void;
-  onCreateInvite: (hours: number) => Promise<void>;
+  onCreateInvite: (hours: number, maxUses: number | null) => Promise<void>;
   onRefreshAdmin: () => void;
   onDeleteInvalidInvites: () => Promise<void>;
   onDeleteAllInvites: () => Promise<void>;
   onToggleUserStatus: (userId: string, status: 'active' | 'banned') => Promise<void>;
   onDeleteUser: (userId: string) => Promise<void>;
   onDeleteInvite: (code: string) => Promise<void>;
+  onRevokeInvite: (code: string) => Promise<void>;
   onLoadAuditLogs: (filters: AuditLogFilters) => Promise<AuditLogListResult>;
   onLoadAuditLogSettings: () => Promise<AuditLogSettings>;
   onSaveAuditLogSettings: (settings: AuditLogSettings) => Promise<AuditLogSettings>;
@@ -511,6 +512,7 @@ export default function AppMainRoutes(props: AppMainRoutesProps) {
               onToggleUserStatus={props.onToggleUserStatus}
               onDeleteUser={props.onDeleteUser}
               onDeleteInvite={props.onDeleteInvite}
+              onRevokeInvite={props.onRevokeInvite}
             />
           </Suspense>
         </div>

@@ -634,12 +634,18 @@ export const DEMO_ADMIN_INVITES: AdminInvite[] = [
     code: 'DEMO-INVITE-2026',
     inviteLink: '/register?invite=DEMO-INVITE-2026',
     status: 'active',
+    maxUses: 10,
+    usedCount: 3,
+    remainingUses: 7,
     expiresAt: '2026-05-11T08:00:00.000Z',
   },
   {
     code: 'USED-DEMO',
     inviteLink: '/register?invite=USED-DEMO',
     status: 'used',
+    maxUses: 2,
+    usedCount: 2,
+    remainingUses: 0,
     expiresAt: '2026-05-01T08:00:00.000Z',
   },
 ];
@@ -1522,7 +1528,7 @@ export function createDemoMainRoutesProps(base: AppMainRoutesProps, notify: Noti
       state.setAuthorizedDevices([]);
       notify('success', t('txt_all_devices_removed'));
     },
-    onCreateInvite: async (hours) => {
+    onCreateInvite: async (hours, maxUses) => {
       const code = `DEMO-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
       const expiresAt = new Date(Date.now() + Math.max(1, Number(hours || 168)) * 3600_000).toISOString();
       state.setInvites((prev) => [{
@@ -1530,6 +1536,9 @@ export function createDemoMainRoutesProps(base: AppMainRoutesProps, notify: Noti
         inviteLink: `/register?invite=${code}`,
         status: 'active',
         expiresAt,
+        maxUses: maxUses ?? null,
+        usedCount: 0,
+        remainingUses: maxUses ?? null,
       }, ...prev]);
       notify('success', t('txt_invite_created'));
     },
@@ -1560,6 +1569,12 @@ export function createDemoMainRoutesProps(base: AppMainRoutesProps, notify: Noti
     onDeleteInvite: async (code) => {
       state.setInvites((prev) => prev.filter((invite) => invite.code !== code));
       notify('success', t('txt_invite_deleted'));
+    },
+    onRevokeInvite: async (code) => {
+      state.setInvites((prev) => prev.map((invite) => (
+        invite.code === code ? { ...invite, status: 'revoked' } : invite
+      )));
+      notify('success', t('txt_invite_revoked'));
     },
     onLoadAuditLogSettings: async () => ({ retentionDays: 90, maxEntries: null }),
     onSaveAuditLogSettings: async (settings) => {

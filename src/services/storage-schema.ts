@@ -1,6 +1,6 @@
 // IMPORTANT:
 // This is the runtime D1 schema bootstrap. Keep it in sync with
-// migrations/0001_init.sql and migrations/0002_organizations.sql. Any new table/column/index must be added to both
+// migrations/0001_init.sql, migrations/0002_organizations.sql and migrations/0003_invite_multi_use.sql. Any new table/column/index must be added to all
 // places together.
 //
 // WHEN CHANGING THIS:
@@ -92,10 +92,20 @@ const SCHEMA_STATEMENTS: readonly string[] = [
   'UPDATE refresh_tokens SET absolute_expires_at = expires_at WHERE absolute_expires_at IS NULL',
 
   'CREATE TABLE IF NOT EXISTS invites (' +
-  'code TEXT PRIMARY KEY, created_by TEXT NOT NULL, used_by TEXT, expires_at TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, ' +
+  'code TEXT PRIMARY KEY, created_by TEXT NOT NULL, used_by TEXT, max_uses INTEGER, used_count INTEGER, expires_at TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, ' +
   'FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE, ' +
   'FOREIGN KEY (used_by) REFERENCES users(id) ON DELETE SET NULL)',
   'ALTER TABLE invites ADD COLUMN used_by TEXT',
+  // Multi-use invites (0003): max_uses NULL = unlimited, used_count tracks
+  // registrations. Legacy rows have used_count NULL; backfill once (guarded
+  // by IS NULL so reruns are no-ops): still-active codes keep working with
+  // the default 10 uses, already-used codes stay exhausted (1/1) and are
+  // not resurrected, revoked/expired codes get 0/0.
+  'ALTER TABLE invites ADD COLUMN max_uses INTEGER',
+  'ALTER TABLE invites ADD COLUMN used_count INTEGER',
+  "UPDATE invites SET used_count = 0, max_uses = 10 WHERE used_count IS NULL AND status = 'active'",
+  "UPDATE invites SET used_count = 1, max_uses = 1 WHERE used_count IS NULL AND status = 'used'",
+  'UPDATE invites SET used_count = 0, max_uses = 0 WHERE used_count IS NULL',
   'CREATE INDEX IF NOT EXISTS idx_invites_status_expires ON invites(status, expires_at)',
   'CREATE INDEX IF NOT EXISTS idx_invites_created_by ON invites(created_by, created_at)',
 

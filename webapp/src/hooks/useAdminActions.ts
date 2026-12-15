@@ -1,5 +1,5 @@
 import { useMemo } from 'preact/hooks';
-import { createInvite, deleteAllInvites, deleteInvalidInvites, deleteInvite, deleteUser, setUserStatus } from '@/lib/api/admin';
+import { createInvite, deleteAllInvites, deleteInvalidInvites, deleteInvite, deleteUser, revokeInvite, setUserStatus } from '@/lib/api/admin';
 import { deriveLoginHash } from '@/lib/api/auth';
 import { t } from '@/lib/i18n';
 import type { AppConfirmState } from '@/components/AppGlobalOverlays';
@@ -45,7 +45,7 @@ export default function useAdminActions(options: UseAdminActionsOptions) {
         });
       },
 
-      async createInvite(hours: number) {
+      async createInvite(hours: number, maxUses: number | null) {
         onSetConfirm({
           title: t('txt_create_timed_invite'),
           message: t('txt_enter_master_password_to_continue'),
@@ -55,7 +55,7 @@ export default function useAdminActions(options: UseAdminActionsOptions) {
             void (async () => {
               try {
                 const hash = await withMasterPasswordHash(masterPassword);
-                await createInvite(authedFetch, hours, hash);
+                await createInvite(authedFetch, hours, maxUses, hash);
                 await refetchInvites();
                 onNotify('success', t('txt_invite_created'));
               } catch (error) {
@@ -83,6 +83,28 @@ export default function useAdminActions(options: UseAdminActionsOptions) {
                 onNotify('success', t('txt_user_status_updated'));
               } catch (error) {
                 onNotify('error', error instanceof Error ? error.message : t('txt_update_user_status_failed'));
+              }
+            })();
+          },
+        });
+      },
+
+      async revokeInvite(code: string) {
+        onSetConfirm({
+          title: t('txt_revoke'),
+          message: t('txt_enter_master_password_to_continue'),
+          danger: true,
+          requireMasterPassword: true,
+          onConfirm: (masterPassword) => {
+            onSetConfirm(null);
+            void (async () => {
+              try {
+                const hash = await withMasterPasswordHash(masterPassword);
+                await revokeInvite(authedFetch, code, hash);
+                await refetchInvites();
+                onNotify('success', t('txt_invite_revoked'));
+              } catch (error) {
+                onNotify('error', error instanceof Error ? error.message : t('txt_revoke_invite_failed'));
               }
             })();
           },

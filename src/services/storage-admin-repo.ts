@@ -67,25 +67,16 @@ function buildAuditWhere(options: AuditLogListOptions): { where: string; params:
   };
 }
 
-export async function createInvite(db: D1Database, invite: Invite): Promise<void> {
-  await db
-    .prepare(
-      'INSERT INTO invites(code, created_by, used_by, expires_at, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)'
-    )
-    .bind(invite.code, invite.createdBy, invite.usedBy, invite.expiresAt, invite.status, invite.createdAt, invite.updatedAt)
-    .run();
-}
+const INVITE_COLUMNS =
+  'code, created_by, used_by, max_uses, used_count, expires_at, status, created_at, updated_at';
 
-export async function getInvite(db: D1Database, code: string): Promise<Invite | null> {
-  const row = await db
-    .prepare('SELECT code, created_by, used_by, expires_at, status, created_at, updated_at FROM invites WHERE code = ?')
-    .bind(code)
-    .first<any>();
-  if (!row) return null;
+function inviteFromRow(row: any): Invite {
   return {
     code: row.code,
     createdBy: row.created_by,
     usedBy: row.used_by ?? null,
+    maxUses: row.max_uses === null || row.max_uses === undefined ? null : Number(row.max_uses),
+    usedCount: Number(row.used_count ?? 0),
     expiresAt: row.expires_at,
     status: row.status,
     createdAt: row.created_at,
@@ -93,35 +84,55 @@ export async function getInvite(db: D1Database, code: string): Promise<Invite | 
   };
 }
 
+export async function createInvite(db: D1Database, invite: Invite): Promise<void> {
+  await db
+    .prepare(
+      'INSERT INTO invites(code, created_by, used_by, max_uses, used_count, expires_at, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind(invite.code, invite.createdBy, invite.usedBy, invite.maxUses, invite.usedCount, invite.expiresAt, invite.status, invite.createdAt, invite.updatedAt)
+    .run();
+}
+
+export async function getInvite(db: D1Database, code: string): Promise<Invite | null> {
+  const row = await db
+    .prepare(`SELECT ${INVITE_COLUMNS} FROM invites WHERE code = ?`)
+    .bind(code)
+    .first<any>();
+  if (!row) return null;
+  return inviteFromRow(row);
+}
+
 export async function listInvites(db: D1Database, includeInactive: boolean = false): Promise<Invite[]> {
   const now = new Date().toISOString();
   const predicate = includeInactive
     ? '1 = 1'
-    : "(status = 'active' AND expires_at > ?)";
+    : "(status = 'active' AND expires_at > ? AND (max_uses IS NULL OR COALESCE(used_count, 0) < max_uses))";
   const query =
-    'SELECT code, created_by, used_by, expires_at, status, created_at, updated_at FROM invites ' +
+    `SELECT ${INVITE_COLUMNS} FROM invites ` +
     `WHERE ${predicate} ORDER BY created_at DESC`;
   const res = includeInactive
     ? await db.prepare(query).all<any>()
     : await db.prepare(query).bind(now).all<any>();
 
-  return (res.results || []).map((row) => ({
-    code: row.code,
-    createdBy: row.created_by,
-    usedBy: row.used_by ?? null,
-    expiresAt: row.expires_at,
-    status: row.status,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }));
+  return (res.results || []).map(inviteFromRow);
 }
 
+/**
+ * Atomically consume one use of an invite. Succeeds only while the code is
+ * active, unexpired and has uses left (max_uses NULL = unlimited); the use
+ * that reaches the cap flips status to 'used'. used_by is cleared here and
+ * assigned after the user row exists (FK), see assignInviteUsedBy.
+ */
 export async function markInviteUsed(db: D1Database, code: string, userId: string): Promise<boolean> {
   void userId;
   const now = new Date().toISOString();
   const result = await db
     .prepare(
-      "UPDATE invites SET status = 'used', used_by = NULL, updated_at = ? WHERE code = ? AND status = 'active' AND expires_at > ?"
+      "UPDATE invites SET used_count = COALESCE(used_count, 0) + 1, " +
+      "status = CASE WHEN max_uses IS NOT NULL AND COALESCE(used_count, 0) + 1 >= max_uses THEN 'used' ELSE 'active' END, " +
+      'used_by = NULL, updated_at = ? ' +
+      "WHERE code = ? AND status = 'active' AND expires_at > ? " +
+      'AND (max_uses IS NULL OR COALESCE(used_count, 0) < max_uses)'
     )
     .bind(now, code, now)
     .run();
@@ -132,20 +143,31 @@ export async function assignInviteUsedBy(db: D1Database, code: string, userId: s
   const now = new Date().toISOString();
   const result = await db
     .prepare(
-      "UPDATE invites SET used_by = ?, updated_at = ? WHERE code = ? AND status = 'used' AND used_by IS NULL"
+      "UPDATE invites SET used_by = ?, updated_at = ? WHERE code = ? AND status IN ('active', 'used') AND used_by IS NULL"
     )
     .bind(userId, now, code)
     .run();
   return (result.meta.changes ?? 0) > 0;
 }
 
+/** Give one use back after a failed registration; never resurrects a revoked code. */
 export async function revertInviteUsed(db: D1Database, code: string, userId: string): Promise<boolean> {
   void userId;
   const now = new Date().toISOString();
   const result = await db
     .prepare(
-      "UPDATE invites SET status = 'active', used_by = NULL, updated_at = ? WHERE code = ? AND status = 'used' AND used_by IS NULL"
+      "UPDATE invites SET used_count = MAX(COALESCE(used_count, 0) - 1, 0), status = 'active', updated_at = ? " +
+      "WHERE code = ? AND status IN ('active', 'used') AND COALESCE(used_count, 0) > 0"
     )
+    .bind(now, code)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+export async function revokeInvite(db: D1Database, code: string): Promise<boolean> {
+  const now = new Date().toISOString();
+  const result = await db
+    .prepare("UPDATE invites SET status = 'revoked', updated_at = ? WHERE code = ? AND status = 'active'")
     .bind(now, code)
     .run();
   return (result.meta.changes ?? 0) > 0;
@@ -162,7 +184,10 @@ export async function deleteInvite(db: D1Database, code: string): Promise<boolea
 export async function deleteInvalidInvites(db: D1Database): Promise<number> {
   const now = new Date().toISOString();
   const result = await db
-    .prepare("DELETE FROM invites WHERE status != 'active' OR expires_at <= ?")
+    .prepare(
+      "DELETE FROM invites WHERE status != 'active' OR expires_at <= ? " +
+      'OR (max_uses IS NOT NULL AND COALESCE(used_count, 0) >= max_uses)'
+    )
     .bind(now)
     .run();
   return Number(result.meta.changes ?? 0);

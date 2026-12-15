@@ -70,12 +70,30 @@ async function writeAuditLog(
   });
 }
 
+export const DEFAULT_INVITE_MAX_USES = 10;
+
+/**
+ * Parse the optional maxUses field: omitted -> default cap, null / 0 /
+ * 'unlimited' -> unlimited (stored NULL), otherwise a positive integer cap.
+ * Returns undefined for an invalid value.
+ */
+function parseInviteMaxUses(value: unknown): number | null | undefined {
+  if (value === undefined) return DEFAULT_INVITE_MAX_USES;
+  if (value === null || value === 0 || value === 'unlimited') return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100000) return undefined;
+  return parsed;
+}
+
 function toInviteResponse(request: Request, invite: Invite): Record<string, unknown> {
   return {
     code: invite.code,
     status: invite.status,
     createdBy: invite.createdBy,
     usedBy: invite.usedBy,
+    maxUses: invite.maxUses,
+    usedCount: invite.usedCount,
+    remainingUses: invite.maxUses === null ? null : Math.max(0, invite.maxUses - invite.usedCount),
     createdAt: invite.createdAt,
     updatedAt: invite.updatedAt,
     expiresAt: invite.expiresAt,
@@ -239,12 +257,18 @@ export async function handleAdminCreateInvite(
   const expiresInHours = Number.isFinite(Number(body.expiresInHours))
     ? Math.max(1, Math.min(24 * 30, Math.floor(Number(body.expiresInHours))))
     : 24 * 7;
+  const maxUses = parseInviteMaxUses(body.maxUses);
+  if (maxUses === undefined) {
+    return errorResponse('maxUses must be a positive integer, or null/0 for unlimited', 400);
+  }
   const now = new Date();
   const expiresAt = new Date(now.getTime() + expiresInHours * 60 * 60 * 1000);
   const invite: Invite = {
     code: randomHex(20),
     createdBy: actorUser.id,
     usedBy: null,
+    maxUses,
+    usedCount: 0,
     expiresAt: expiresAt.toISOString(),
     status: 'active',
     createdAt: now.toISOString(),
@@ -254,6 +278,7 @@ export async function handleAdminCreateInvite(
   await storage.createInvite(invite);
   await writeAuditLog(storage, actorUser.id, 'admin.invite.create', 'invite', null, {
     expiresInHours,
+    maxUses,
   }, request);
 
   return jsonResponse(toInviteResponse(request, invite), 201);
@@ -278,6 +303,38 @@ export async function handleAdminListInvites(
     object: 'list',
     continuationToken: null,
   });
+}
+
+// POST /api/admin/invites/:code/revoke
+export async function handleAdminRevokeInvite(
+  request: Request,
+  env: Env,
+  actorUser: User,
+  code: string
+): Promise<Response> {
+  if (!isAdmin(actorUser)) {
+    return errorResponse('Forbidden', 403);
+  }
+
+  const body = await readJsonBody(request);
+  const passwordError = await requireMasterPasswordHash(env, actorUser, body.masterPasswordHash);
+  if (passwordError) return passwordError;
+
+  const storage = new StorageService(env.DB);
+  const existing = await storage.getInvite(code);
+  if (!existing) {
+    return errorResponse('Invite not found', 404);
+  }
+  const revoked = await storage.revokeInvite(code);
+  if (!revoked) {
+    return errorResponse('Invite is not active', 409);
+  }
+
+  await writeAuditLog(storage, actorUser.id, 'admin.invite.revoke', 'invite', null, {
+    code,
+  }, request);
+  const updated = await storage.getInvite(code);
+  return jsonResponse(toInviteResponse(request, updated || { ...existing, status: 'revoked' }), 200);
 }
 
 // DELETE /api/admin/invites/:code

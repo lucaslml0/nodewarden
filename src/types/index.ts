@@ -98,6 +98,9 @@ export interface Invite {
   code: string;
   createdBy: string;
   usedBy: string | null;
+  /** Maximum registrations allowed; null means unlimited. */
+  maxUses: number | null;
+  usedCount: number;
   expiresAt: string;
   status: 'active' | 'used' | 'revoked' | 'expired';
   createdAt: string;

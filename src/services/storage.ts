@@ -33,6 +33,7 @@ import {
   listAuditLogs as listStoredAuditLogs,
   listInvites as listStoredInvites,
   markInviteUsed as markStoredInviteUsed,
+  revokeInvite as revokeStoredInvite,
   pruneAuditLogs as pruneStoredAuditLogs,
   pruneAuditLogsToMax as pruneStoredAuditLogsToMax,
   revertInviteUsed as revertStoredInviteUsed,
@@ -199,7 +200,7 @@ const STORAGE_SCHEMA_VERSION_KEY = 'schema.version';
 // Bump this whenever src/services/storage-schema.ts or migrations/0001_init.sql
 // changes. Existing D1 installs only rerun ensureStorageSchema() when this value
 // differs from config.schema.version.
-const STORAGE_SCHEMA_VERSION = '2026-12-14-organizations';
+const STORAGE_SCHEMA_VERSION = '2026-12-15-invite-multi-use';
 const REQUIRED_SCHEMA_TABLES = ['webauthn_credentials', 'webauthn_challenges', 'auth_requests', 'totp_login_replays', 'organizations', 'organization_users', 'collections', 'collection_users', 'collection_ciphers'] as const;
 
 // D1-backed storage.
@@ -386,6 +387,10 @@ export class StorageService {
 
   async revertInviteUsed(code: string, userId: string): Promise<boolean> {
     return revertStoredInviteUsed(this.db, code, userId);
+  }
+
+  async revokeInvite(code: string): Promise<boolean> {
+    return revokeStoredInvite(this.db, code);
   }
 
   async deleteInvite(code: string): Promise<boolean> {

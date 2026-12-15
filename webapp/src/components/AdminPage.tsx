@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { ChevronLeft, ChevronRight, Clipboard, Plus, RefreshCw, Trash2, UserCheck, UserX } from 'lucide-preact';
+import { Ban, ChevronLeft, ChevronRight, Clipboard, Plus, RefreshCw, Trash2, UserCheck, UserX } from 'lucide-preact';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import LoadingState from '@/components/LoadingState';
 import type { AdminInvite, AdminUser } from '@/lib/types';
@@ -12,16 +12,18 @@ interface AdminPageProps {
   loading: boolean;
   error: string;
   onRefresh: () => void;
-  onCreateInvite: (hours: number) => Promise<void>;
+  onCreateInvite: (hours: number, maxUses: number | null) => Promise<void>;
   onDeleteInvalidInvites: () => Promise<void>;
   onDeleteAllInvites: () => Promise<void>;
   onToggleUserStatus: (userId: string, currentStatus: 'active' | 'banned') => Promise<void>;
   onDeleteUser: (userId: string) => Promise<void>;
   onDeleteInvite: (code: string) => Promise<void>;
+  onRevokeInvite: (code: string) => Promise<void>;
 }
 
 export default function AdminPage(props: AdminPageProps) {
   const [inviteHours, setInviteHours] = useState(168);
+  const [inviteMaxUses, setInviteMaxUses] = useState(10);
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const formatExpiresAt = (x?: string) => (x ? new Date(x).toLocaleString() : t('txt_dash'));
@@ -42,6 +44,15 @@ export default function AdminPage(props: AdminPageProps) {
     if (normalized === 'banned') return t('txt_status_banned');
     if (normalized === 'inactive') return t('txt_status_inactive');
     return status || '-';
+  };
+
+  const inviteUsageText = (invite: AdminInvite) => {
+    const used = invite.usedCount ?? 0;
+    if (invite.maxUses === null || invite.maxUses === undefined) {
+      return `${used} / ${t('txt_invite_unlimited')}`;
+    }
+    const remaining = invite.remainingUses ?? Math.max(0, invite.maxUses - used);
+    return `${used} / ${invite.maxUses} (${t('txt_invite_remaining')}: ${remaining})`;
   };
 
   const normalizeToggleableStatus = (status: string): 'active' | 'banned' | null => {
@@ -158,7 +169,18 @@ export default function AdminPage(props: AdminPageProps) {
                 onInput={(e) => setInviteHours(Number((e.currentTarget as HTMLInputElement).value || 168))}
               />
             </label>
-            <button type="button" className="btn btn-primary" onClick={() => void props.onCreateInvite(inviteHours)}>
+            <label className="field invite-hours-field">
+              <span>{t('txt_invite_max_uses')}</span>
+              <input
+                className="input small"
+                type="number"
+                value={inviteMaxUses}
+                min={0}
+                max={100000}
+                onInput={(e) => setInviteMaxUses(Number((e.currentTarget as HTMLInputElement).value || 0))}
+              />
+            </label>
+            <button type="button" className="btn btn-primary" onClick={() => void props.onCreateInvite(inviteHours, inviteMaxUses > 0 ? inviteMaxUses : null)}>
               <Plus size={14} className="btn-icon" />
               {t('txt_create_timed_invite')}
             </button>
@@ -169,6 +191,7 @@ export default function AdminPage(props: AdminPageProps) {
             <tr>
               <th>{t('txt_code')}</th>
               <th>{t('txt_status')}</th>
+              <th>{t('txt_invite_usage')}</th>
               <th>{t('txt_expires_at')}</th>
               <th className="invite-actions-head">{t('txt_actions')}</th>
             </tr>
@@ -178,6 +201,7 @@ export default function AdminPage(props: AdminPageProps) {
               <tr key={invite.code}>
                 <td data-label={t('txt_code')}>{invite.code}</td>
                 <td data-label={t('txt_status')}>{statusText(invite.status)}</td>
+                <td data-label={t('txt_invite_usage')}>{inviteUsageText(invite)}</td>
                 <td data-label={t('txt_expires_at')}>{formatExpiresAt(invite.expiresAt)}</td>
                 <td data-label={t('txt_actions')}>
                   <div className="actions invite-row-actions">
@@ -188,6 +212,11 @@ export default function AdminPage(props: AdminPageProps) {
                     >
                       <Clipboard size={14} className="btn-icon" /> {t('txt_copy_link')}
                     </button>
+                    {invite.status === 'active' && (
+                      <button type="button" className="btn btn-secondary" onClick={() => void props.onRevokeInvite(invite.code)}>
+                        <Ban size={14} className="btn-icon" /> {t('txt_revoke')}
+                      </button>
+                    )}
                     <button type="button" className="btn btn-danger" onClick={() => void props.onDeleteInvite(invite.code)}>
                       <Trash2 size={14} className="btn-icon" /> {t('txt_delete')}
                     </button>
@@ -197,14 +226,14 @@ export default function AdminPage(props: AdminPageProps) {
             ))}
             {props.loading && !props.invites.length && (
               <tr>
-                <td colSpan={4}>
+                <td colSpan={5}>
                   <LoadingState lines={4} compact />
                 </td>
               </tr>
             )}
             {!props.loading && !props.invites.length && (
               <tr>
-                <td colSpan={4}>
+                <td colSpan={5}>
                   <div className="empty empty-comfortable">{t('txt_no_invites_found')}</div>
                 </td>
               </tr>

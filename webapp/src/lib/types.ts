@@ -583,6 +583,10 @@ export interface AdminInvite {
   inviteLink?: string;
   status: string;
   expiresAt?: string;
+  /** Maximum registrations allowed; null means unlimited. */
+  maxUses?: number | null;
+  usedCount?: number;
+  remainingUses?: number | null;
 }
 
 export type AuditLogCategory = 'auth' | 'security' | 'device' | 'data' | 'system';

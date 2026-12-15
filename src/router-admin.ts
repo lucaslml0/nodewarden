@@ -5,6 +5,7 @@ import {
   handleAdminListInvites,
   handleAdminDeleteAllInvites,
   handleAdminDeleteInvite,
+  handleAdminRevokeInvite,
   handleAdminSetUserStatus,
   handleAdminDeleteUser,
   handleAdminListAuditLogs,
@@ -22,7 +23,7 @@ function isKnownAdminPath(path: string): boolean {
     path === '/api/admin/logs/settings' ||
     path === '/api/admin/invites' ||
     path.startsWith('/api/admin/backup') ||
-    /^\/api\/admin\/invites\/[^/]+$/i.test(path) ||
+    /^\/api\/admin\/invites\/[^/]+(?:\/revoke)?$/i.test(path) ||
     /^\/api\/admin\/users\/[a-f0-9-]+(?:\/status)?$/i.test(path)
   );
 }
@@ -71,6 +72,12 @@ export async function handleAdminRoute(
     if (method === 'POST') return handleAdminCreateInvite(request, env, actorUser);
     if (method === 'DELETE') return handleAdminDeleteAllInvites(request, env, actorUser);
     return null;
+  }
+
+  const adminInviteRevokeMatch = path.match(/^\/api\/admin\/invites\/([^/]+)\/revoke$/i);
+  if (adminInviteRevokeMatch && method === 'POST') {
+    const inviteCode = decodeURIComponent(adminInviteRevokeMatch[1]);
+    return handleAdminRevokeInvite(request, env, actorUser, inviteCode);
   }
 
   const adminInviteMatch = path.match(/^\/api\/admin\/invites\/([^/]+)$/i);

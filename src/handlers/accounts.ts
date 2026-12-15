@@ -377,7 +377,7 @@ export async function handleRegister(request: Request, env: Env): Promise<Respon
 
   const inviteMarked = await storage.markInviteUsed(inviteCode, user.id);
   if (!inviteMarked) {
-    return errorResponse('Invite code is invalid or expired', 403);
+    return errorResponse('Invite code is invalid, expired, or fully used', 403);
   }
 
   try {
